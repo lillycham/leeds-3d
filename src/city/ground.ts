@@ -34,7 +34,8 @@ export function ground(city: City, height: Height, anisotropy: number): Group {
 
   const side = new Sheet(), rim: Pt[] = [];
   const n = 60, edge = (a: Pt, b: Pt) => { for (let i = 0; i < n; i++) rim.push([a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n]); };
-  edge([x0, y0], [x1, y0]); edge([x1, y0], [x1, y1]); edge([x1, y1], [x0, y1]); edge([x0, y1], [x0, y0]);
+  const E = 0.03; // clear of the buildings that the edge cuts through
+  edge([x0 - E, y0 - E], [x1 + E, y0 - E]); edge([x1 + E, y0 - E], [x1 + E, y1 + E]); edge([x1 + E, y1 + E], [x0 - E, y1 + E]); edge([x0 - E, y1 + E], [x0 - E, y0 - E]);
   side.walls([rim], -THICK, ([x, y]) => height(x, y), new Color("#efe8d6"), 0.94);
   const sides = new Mesh(side.mesh(), paper);
   sides.castShadow = true;

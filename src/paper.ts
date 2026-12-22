@@ -25,7 +25,7 @@ export function card(b: Building): { wall: string; roof: string } {
     : b.use === "hut" ? "render"
     : b.seed < 0.42 ? "brick" : b.seed < 0.82 ? "stone" : "render";
   const t = (b.seed * 7.31) % 1;
-  return { wall: pick(TINT[kind], t), roof: pick(b.roof.kind === "pitched" ? TINT.slate : TINT.flat, t) };
+  return { wall: b.tint ?? pick(TINT[kind], t), roof: pick(b.roof.kind === "pitched" ? TINT.slate : TINT.flat, t) };
 }
 
 // The offset pushes faces back a hair so ink lines drawn on their edges stay clean.

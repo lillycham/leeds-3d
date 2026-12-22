@@ -2,8 +2,10 @@ import { Box3, Color, DirectionalLight, HemisphereLight, type Object3D, Perspect
 import { MapControls } from "three/addons/controls/MapControls.js";
 import { Font, type FontData } from "three/addons/loaders/FontLoader.js";
 import { arcades, buildings } from "./city/buildings.ts";
+import { cover, fronts } from "./city/fronts.ts";
 import { ground, groundHeight } from "./city/ground.ts";
 import { names } from "./city/names.ts";
+import { Plots } from "./city/plots.ts";
 import { trees } from "./city/trees.ts";
 import type { City } from "./city/types.ts";
 import { FLOORED, landmarks } from "./landmarks/index.ts";
@@ -25,7 +27,13 @@ scene.background = new Color(DESK);
 
 const height = groundHeight(city);
 const special = landmarks(city, height, new Font(letters.roman)); // before the plain buildings: it takes some out
-const solid: Object3D[] = [...special.map((l) => l.group), ground(city, height, renderer.capabilities.getMaxAnisotropy()), buildings(city, height)];
+const models = special.map((l) => l.group);
+const floors = special.flatMap((l) => l.floors);
+const standing = (x: number, y: number) => floors.reduce((z, f) => (f.z > z && inRing(x, y, f.poly[0]) ? f.z : z), height(x, y));
+// One set of cuts through the landmarks serves twice: to stop the walker, and to keep plain windows from behind them.
+const ABOVE = [6, 10, 14], cuts = slice(models, standing, [0.5, 1, ...ABOVE, 1.65]);
+const street = fronts(new Plots(city, height, FLOORED), height, cover([1, ...ABOVE].map((up, i) => ({ up, lines: cuts[i + 1] }))), new Font(letters.roman));
+const solid: Object3D[] = [...models, street.group, ground(city, height, renderer.capabilities.getMaxAnisotropy()), buildings(city, height)];
 scene.add(...solid, names(city, new Font(letters.italic), height, FLOORED), arcades(city, height), trees(city, height));
 
 // Low sun from the west, so shadows fall across the streets. Up-facing card in the sun comes out at its own colour.
@@ -69,6 +77,7 @@ function ask() {
     if (walker.mode === "walking") place.textContent = walker.street;
     const time = new Date();
     let moving = false;
+    street.update(camera, time);
     for (const l of special) moving = l.update(camera, time) || moving;
     renderer.render(scene, camera);
     if (moving) ask();
@@ -78,9 +87,7 @@ controls.addEventListener("change", ask);
 
 const go = document.querySelector<HTMLButtonElement>("#go")!;
 const place = document.querySelector<HTMLElement>("#place")!;
-const floors = special.flatMap((l) => l.floors);
-const standing = (x: number, y: number) => floors.reduce((z, f) => (f.z > z && inRing(x, y, f.poly[0]) ? f.z : z), height(x, y));
-const walker = new Walker(camera, canvas, city, new Walls(city, special.flatMap((l) => l.solids), slice(special.map((l) => l.group), standing)), standing, ask);
+const walker = new Walker(camera, canvas, city, new Walls(city, special.flatMap((l) => l.solids), [cuts[0], cuts[1], cuts[5]].flat()), standing, ask);
 const home = { pos: new Vector3(), target: new Vector3() };
 
 function down(x: number, y: number) {

@@ -13,6 +13,16 @@ export type Roof =
 /** Facets as x, y, z triples, and the wall tops as pairs of points with the building on the left. */
 export type Fold = { tris: number[]; rim: number[] };
 
+export type Windows = "sash" | "pair" | "round" | "bay" | "wide" | "strip" | "blank";
+
+export type Cap = "dome" | "cone" | "tent" | "globe";
+/** What stands on top of a front. */
+export type Trim =
+  | { kind: "turret"; at: Pt; cap: Cap; r: number }
+  | { kind: "ends"; cap: Cap; r: number }
+  | { kind: "gables"; n: number; shape: "point" | "curve" | "pediment"; street: string }
+  | { kind: "timeball" };
+
 export type Building = {
   id: number;
   name?: string;
@@ -23,10 +33,23 @@ export type Building = {
   src: "lidar" | "tag" | "levels" | "guess";
   levels?: number;
   material?: string;
+  /** Window bays on the main front, and their pattern, where a source says. */
+  bays?: number;
+  windows?: Windows;
+  /** Wall colour, and the street that the bays and trims are on. */
+  tint?: string;
+  main?: string;
+  /** One outline that holds several different fronts. */
+  mixed?: boolean;
+  /** No shops on the ground floor. */
+  shopless?: boolean;
+  trims?: Trim[];
   use: string;
   seed: number;
   roof: Roof;
 };
+/** A ground-floor business. The larger ones have an outline of their own on the map. */
+export type Shop = { name: string; at: Pt; kind: string; street?: string; area?: Pt[]; /** A stall in a market hall, with no front on a street. */ stall?: boolean };
 export type Street = { name: string; kind: string; line: Pt[]; w: number; roofed: boolean };
 export type City = {
   board: [number, number, number, number];
@@ -40,5 +63,5 @@ export type City = {
   trees: Pt[];
   /** Building sites. */
   sites: Poly[];
-  shops: { name: string; at: Pt }[];
+  shops: Shop[];
 };

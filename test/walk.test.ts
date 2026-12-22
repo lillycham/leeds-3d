@@ -45,6 +45,6 @@ test("every arcade and named yard can be reached on foot from Briggate", () => {
   }
   const mid = (l: Pt[]): Pt => { const i = Math.floor((l.length - 1) / 2); return [(l[i][0] + l[i + 1][0]) / 2, (l[i][1] + l[i + 1][1]) / 2]; };
   const reached = ([x, y]: Pt) => [-3, -2, -1, 0, 1, 2, 3].some((i) => [-3, -2, -1, 0, 1, 2, 3].some((j) => seen.has(at(x + i * S, y + j * S))));
-  const shut = [...city.arcades, ...city.streets.filter((s) => s.roofed && s.name)].filter((a) => !reached(mid(a.line))).map((a) => a.name);
+  const shut = [...city.arcades, ...city.streets.filter((s) => s.name && (s.roofed || /^(Swan Street|Ship Inn Yard|Angel Inn Yard|Queens Court|Lambert's Yard)$/.test(s.name)))].filter((a) => !reached(mid(a.line))).map((a) => a.name);
   assert.deepEqual([...new Set(shut)], []);
 });

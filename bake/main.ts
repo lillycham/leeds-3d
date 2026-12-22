@@ -4,11 +4,12 @@ import { BBOX } from "./area.ts";
 import { area, inPoly, meet, minus, rect, ringArea, strokes, trim, union, widen, type Poly, type Pt, type Ring } from "./geom.ts";
 import { fitRoof, sample } from "./heights.ts";
 import { align, raster } from "./lidar.ts";
-import { HEIGHTS } from "./overrides.ts";
+import { CHANGED, FRONT_HEIGHTS, HEIGHTS } from "./overrides.ts";
 import { toGrid } from "./project.ts";
 import { ARCADES, STREET_WIDTH, YARD_WIDTH } from "./streets.ts";
 import { ATRIUM, TO_BRIGGATE } from "../src/landmarks/atrium.ts";
-import type { Building, City, Roof, Street } from "../src/city/types.ts";
+import { distance } from "../src/city/line.ts";
+import type { Building, Cap, City, Roof, Street, Trim, Windows } from "../src/city/types.ts";
 
 type Tags = Record<string, string>;
 type El =
@@ -124,8 +125,23 @@ for (const el of els) {
     if (!name && Number(t.layer ?? 0) !== 0) continue;
     yards.push({ line, w: t.highway === "service" || t.highway === "unclassified" ? 3.6 : YARD_WIDTH });
   } else if (Number(t.layer ?? 0) > 0 || t.indoor === "yes") continue;
+  else if (name && !indoors.some((k) => k.polys.some((p) => inPoly(mid, p)))) {
+    // A named way that runs through a building goes under it, whether or not the map says so.
+    for (const under of through(line)) { yards.push({ line: under, w: YARD_WIDTH }); console.log(`yard: ${name}, ${length(under).toFixed(0)} m under a building`); }
+  }
   streets.push({ name, kind: t.highway, line, w: ARCADES[name] && roofed ? ARCADES[name].w : width, roofed: !!roofed });
 }
+
+/** The stretches of a line that are inside a building, if they are of a likely length. */
+function through(line: Pt[]) {
+  const pts = line.slice(1).flatMap((b, i) => { const a = line[i], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.5)); return Array.from({ length: n }, (_, k): Pt => [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n]); });
+  const is = pts.map((p) => kept.some((k) => k.polys.some((q) => inPoly(p, q))));
+  const out: Pt[][] = [];
+  for (let i = 0, j = 0; i < pts.length; i = Math.max(j, i + 1)) { j = i; while (is[j]) j++; if (j - i > 3 && j - i < 80) out.push(pts.slice(i, j)); }
+  // Only the ends and the real bends: a string of points on one line upsets the clipping.
+  return out.map((l) => l.filter((p, i) => { const a = l[i - 1], b = l[i + 1]; return !a || !b || Math.abs((p[0] - a[0]) * (b[1] - p[1]) - (p[1] - a[1]) * (b[0] - p[0])) > 0.01; }));
+}
+function length(l: Pt[]) { return l.slice(1).reduce((s, p, i) => s + Math.hypot(p[0] - l[i][0], p[1] - l[i][1]), 0); }
 
 yards.push(TO_BRIGGATE);
 const arcadeCut = arcades.flatMap((a) => widen(a.line, a.w, 1));
@@ -145,6 +161,23 @@ if (nudge) console.log(`lidar nudge ${nudge.dx.toFixed(2)}, ${nudge.dy.toFixed(2
 const surface = (x: number, y: number) => dsm!(x + ex + nudge!.dx, y + ny + nudge!.dy);
 const terrain = (x: number, y: number) => dtm!(x + ex + nudge!.dx, y + ny + nudge!.dy);
 
+/** What sources say about the fronts, by OSM id. See bake/fronts.json, which names each source. */
+type Front = { street: string; levels?: number; mixed?: boolean; shops?: boolean; tint?: string; material?: string; windows?: Windows; bays?: number; trims?: Said[] };
+type Said = { turret?: [string, string]; ends?: Cap; cap?: Cap; r?: number; gables?: number; shape?: "point" | "curve" | "pediment"; street?: string; timeball?: boolean };
+const fronts: Record<string, Front> = JSON.parse(readFileSync("bake/fronts.json", "utf8"));
+const toStreet = (p: Pt, name: string) => Math.min(...streets.filter((s) => s.name === name).map((s) => distance(p, s.line)));
+
+function crown(polys: Poly[], front: Front): Trim[] {
+  return (front.trims ?? []).map((t): Trim => {
+    if (t.timeball) return { kind: "timeball" };
+    if (t.gables) return { kind: "gables", n: t.gables, shape: t.shape!, street: t.street ?? front.street };
+    if (t.ends) return { kind: "ends", cap: t.ends, r: t.r! };
+    // The corner of two streets is the corner of the building closest to both.
+    const at = polys.flatMap((p) => p[0]).reduce((a, b) => { const d = (q: Pt) => toStreet(q, t.turret![0]) + toStreet(q, t.turret![1]); return d(b) < d(a) ? b : a; });
+    return { kind: "turret", at: [r2(at[0]), r2(at[1])], cap: t.cap!, r: t.r ?? 1.4 };
+  });
+}
+
 const mismatches: string[] = [];
 const buildings: Building[] = kept.map((k) => {
   const t = k.tags;
@@ -156,7 +189,11 @@ const buildings: Building[] = kept.map((k) => {
   const said = tagged ?? (levels ? levels * 3.6 + 0.8 : undefined);
   let h = said ?? guess, src: Building["src"] = tagged ? "tag" : levels ? "levels" : "guess", roof: Roof = { kind: "flat" };
   const polys = minus(k.polys, t.name === "Trinity Leeds" ? [...arcadeCut, [ATRIUM]] : arcadeCut);
-  if (nudge && t.building !== "hut") {
+  const fixed = FRONT_HEIGHTS[k.id], front = fronts[k.id];
+  if (fixed) {
+    h = fixed.h; src = "guess";
+    if (fixed.back) roof = { kind: "stepped", layers: [{ h: fixed.back.h, polys: minus(polys, polys.flatMap((p) => widen([...p[0], p[0][0]], fixed.back!.in * 2))) }] };
+  } else if (nudge && t.building !== "hut") {
     // Base is the lowest ground on the outline, so walls always reach the street.
     const base = Math.min(...polys.flatMap((p) => p[0]).map(([x, y]) => terrain(x, y)).filter(Number.isFinite));
     const fit = fitRoof(polys, sample(polys, (x, y) => surface(x, y) - base));
@@ -172,7 +209,8 @@ const buildings: Building[] = kept.map((k) => {
     id: k.id, name: t.name, polys: tidy(polys),
     low: Math.abs(area(low) - area(polys)) > 1 ? tidy(low) : undefined,
     h: r2(h), src,
-    levels, material: t["building:material"], use: t.building ?? "part", seed: r2(seed), roof: tidyRoof(roof),
+    levels: front?.levels !== undefined ? front.levels || undefined : levels, material: front?.material ?? t["building:material"], use: t.building ?? "part", seed: r2(seed), roof: tidyRoof(roof),
+    ...(front && { main: front.street, mixed: front.mixed, shopless: front.shops === false || undefined, tint: front.tint, windows: front.windows, bays: front.bays, trims: front.trims && crown(polys, front) }),
   } satisfies Building;
 }).filter((b) => b.polys.length);
 
@@ -206,13 +244,23 @@ const isPath = (k: string) => /footway|path|steps|cycleway/.test(k);
 const kerbs = tidy(meet(strokes(streets.filter((x) => !x.roofed && !isPath(x.kind))), boardPoly)).flat();
 
 const trees: Pt[] = [], shops: City["shops"] = [];
+const halls = indoors.filter((k) => /Hall$/.test(k.tags.name ?? ""));
+/** Amenities with a front of their own. Not cash machines, car parks or post boxes. */
+const FRONTS = /^(bank|bar|bureau_de_change|cafe|clinic|dentist|doctors|fast_food|ice_cream|money_transfer|nightclub|pharmacy|post_office|pub|restaurant|social_facility|theatre)$/;
 for (const el of els) {
-  if (!el.tags || el.type !== "node") continue;
-  const p = nodes.get(el.id)!;
+  const t = el.tags;
+  if (!t) continue;
+  const area = el.type === "node" ? undefined : shape(el).sort((a, b) => ringArea(b[0]) - ringArea(a[0]))[0]?.[0];
+  if (el.type !== "node" && !area) continue;
+  const p: Pt = area ? [area.reduce((s, q) => s + q[0], 0) / area.length, area.reduce((s, q) => s + q[1], 0) / area.length] : nodes.get(el.id)!;
   if (!onBoard(p)) continue;
   const q: Pt = [r2(p[0]), r2(p[1])];
-  if (el.tags.natural === "tree") trees.push(q);
-  if ((el.tags.shop || el.tags.amenity) && el.tags.name && Number(el.tags.level ?? 0) === 0) shops.push({ name: el.tags.name, at: q });
+  if (t.natural === "tree" && !area) trees.push(q);
+  const kind = t.shop && t.shop !== "mall" ? t.shop : FRONTS.test(t.amenity ?? "") ? t.amenity : undefined;
+  if (!kind || !t.name || !(t.level ?? "0").split(/[;,]/).some((l) => l === "g" || Number(l) === 0)) continue;
+  const name = t.name.replace(/\s+/g, " ").trim(), news = CHANGED.find((c) => c.name === name && (!c.street || c.street === t["addr:street"]));
+  if (news && !news.now) continue;
+  shops.push({ name: news?.now ?? name, at: q, kind, street: t["addr:street"], area: area && tidy([[area]])[0]?.[0], stall: halls.some((k) => k.polys.some((x) => inPoly(p, x))) || undefined });
 }
 
 const city: City = {

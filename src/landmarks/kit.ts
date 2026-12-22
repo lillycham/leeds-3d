@@ -243,6 +243,8 @@ export class Path {
     const [a, b] = [this.pts[i - 1], this.pts[i]], l = this.sum[i] - this.sum[i - 1] || 1, k = (t - this.sum[i - 1]) / l;
     return [a[0] + (b[0] - a[0]) * k + ((b[1] - a[1]) / l) * d, a[1] + (b[1] - a[1]) * k - ((b[0] - a[0]) / l) * d];
   }
+  /** The lengths at which the line bends, between two others. */
+  bends(s0: number, s1: number) { return this.sum.filter((s) => s > s0 + 1e-6 && s < s1 - 1e-6); }
   /** The flat piece of wall between two lengths. */
   wall(s0: number, s1: number, z: number, d = 0) { return wall(this.at(s0, d), this.at(s1, d), z); }
   /** The whole line, moved out by d, with a point every so often. */

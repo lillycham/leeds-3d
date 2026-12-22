@@ -18,15 +18,37 @@ export function buildings(city: City, height: Height): Group {
   return new Group().add(mesh, new LineSegments(s.edges(), ink));
 }
 
-function build(s: Sheet, b: Building, height: Height) {
-  const look = card(b), wall = new Color(look.wall), roof = new Color(look.roof);
-  const base = Math.min(...b.polys.flatMap((p) => p[0]).map(([x, y]) => height(x, y)));
+/** Where a building's walls start and stop. */
+export function walls(b: Building, height: Height) {
+  const base = Math.min(...b.polys.flatMap((p) => p[0]).map(([x, y]) => height(x, y))), r = b.roof;
   let from = base - SUNK;
   if (b.low) {
     // Corners the cut added are the mouths of the yard.
     const old = new Set(b.polys.flat(2).map(String));
     const mouths = b.low.flat(2).filter((p) => !old.has(String(p)));
     from = Math.min(base + b.h - 0.5, Math.max(...mouths.map(([x, y]) => height(x, y)), base) + HEADROOM);
+  }
+  // Over a yard the roof must clear the ceiling, or its low folds would hang through it.
+  const least = b.low ? from - base + 0.2 : -Infinity;
+  /** The top of the wall at a point on the outline. */
+  const top = ([x, y]: Pt) => {
+    if (r.kind === "pitched") return base + r.ridge - ((r.ridge - b.h) / r.half) * Math.abs(-Math.sin(r.a) * (x - r.at[0]) + Math.cos(r.a) * (y - r.at[1]));
+    if (r.kind !== "folded") return base + b.h;
+    let near = Infinity, z = b.h;
+    for (let i = 0, q = r.rim; i < q.length; i += 6) {
+      const x0 = q[i], y0 = q[i + 1], dx = q[i + 3] - x0, dy = q[i + 4] - y0;
+      const t = Math.max(0, Math.min(1, ((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy || 1))), d = Math.hypot(x - x0 - t * dx, y - y0 - t * dy), h = q[i + 2] + (q[i + 5] - q[i + 2]) * t;
+      if (d < near - 0.02 || (d < near + 0.02 && h < z)) { near = Math.min(d, near); z = h; }
+    }
+    return base + Math.max(z, least);
+  };
+  return { base, from, least, top };
+}
+
+function build(s: Sheet, b: Building, height: Height) {
+  const look = card(b), wall = new Color(look.wall), roof = new Color(look.roof);
+  const { base, from, least, top: rim } = walls(b, height);
+  if (b.low) {
     for (const p of b.low) s.walls(p, base - SUNK, from, wall);
     for (const p of b.polys) s.cap(p, from, wall, true);
   }
@@ -34,18 +56,8 @@ function build(s: Sheet, b: Building, height: Height) {
   const foot = b.low ? 1 : undefined;
 
   if (r.kind === "folded") {
-    // Over a yard the roof must clear the ceiling, or its low folds would hang through it.
-    const least = b.low ? from - base + 0.2 : -Infinity;
     folded(s, r, base, from, wall, roof, least, foot);
-    const top = ([x, y]: Pt) => {
-      let near = Infinity, z = b.h;
-      for (let i = 0; i < r.rim.length; i += 3) {
-        const d = Math.hypot(r.rim[i] - x, r.rim[i + 1] - y);
-        if (d < near - 0.02 || (d < near + 0.02 && r.rim[i + 2] < z)) { near = Math.min(d, near); z = r.rim[i + 2]; }
-      }
-      return base + Math.max(z, least);
-    };
-    for (const p of b.polys) s.corners(p, from, top);
+    for (const p of b.polys) s.corners(p, from, rim);
     return;
   }
   if (r.kind === "pitched") {
