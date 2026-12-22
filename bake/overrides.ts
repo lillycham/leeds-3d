@@ -15,10 +15,23 @@ export const FRONT_HEIGHTS: Record<number, { h: number; back?: { h: number; in: 
   1306030747: { h: 12.7 }, // The Horse and Trumpet
 };
 
-/** Shops that local news says have closed or changed since they were mapped. Checked in December 2026. */
-export const CHANGED: { name: string; street?: string; now?: string }[] = [
+/**
+ * Shops that have closed or changed since they were mapped, from local news and the shops' own sites. Checked in December 2026.
+ * Harewood Street is Victoria Gate: its centre map lists the shops in walking order, which gives the new name for each old one.
+ */
+export const CHANGED: { name: string; street?: string; now?: string; /** The street of a shop that has none on the map. */ on?: string; /** Its front, where the pin is deep inside. */ at?: [number, number] }[] = [
   { name: "Jim's Place" },
   { name: "Clintons", now: "Ghosted" },
   { name: "Hip", street: "Vicar Lane", now: "Size?" },
   { name: "Schuh", street: "Briggate" },
+  { name: "Rohan", street: "Thornton's Arcade", now: "Welcome Skate Store" },
+  { name: "Nespresso", street: "Harewood Street", now: "Phase Eight" },
+  { name: "T2", street: "Harewood Street", now: "Whistles" },
+  { name: "Le Pain Quotidien", street: "Harewood Street", now: "Pour Moi" },
+  { name: "Cau", street: "Harewood Street", now: "Allertons" },
+  { name: "Le Pain Quotidien" },
+  { name: "Harvey Nichols Espresso Bar" },
+  { name: "Harvey Nichols", now: "Harvey Nichols", at: [-46, 66] },
+  ...["Hays Travel", "Dr. Martens", "The North Face", "Moss"].map((name) => ({ name, now: name, on: "Briggate" })),
+  ...["Hackett London", "Aspinal of London", "GANT", "Russell & Bromley", "Honey Birdette", "Sound Leisure", "Tommy Hilfiger"].map((name) => ({ name, street: "Harewood Street" })),
 ];

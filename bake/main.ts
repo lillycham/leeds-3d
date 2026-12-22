@@ -260,7 +260,28 @@ for (const el of els) {
   if (!kind || !t.name || !(t.level ?? "0").split(/[;,]/).some((l) => l === "g" || Number(l) === 0)) continue;
   const name = t.name.replace(/\s+/g, " ").trim(), news = CHANGED.find((c) => c.name === name && (!c.street || c.street === t["addr:street"]));
   if (news && !news.now) continue;
-  shops.push({ name: news?.now ?? name, at: q, kind, street: t["addr:street"], area: area && tidy([[area]])[0]?.[0], stall: halls.some((k) => k.polys.some((x) => inPoly(p, x))) || undefined });
+  shops.push({ name: news?.now ?? name, at: news?.at ?? q, kind, street: t["addr:street"] ?? news?.on, area: area && tidy([[area]])[0]?.[0], stall: halls.some((k) => k.polys.some((x) => inPoly(p, x))) || undefined });
+}
+
+// The arcades have numbered shops. A pin with a number says where that number is, so a newer list can be laid over the map.
+const { about: _, ...listed }: Record<string, Record<string, string>> = JSON.parse(readFileSync("bake/arcades.json", "utf8")) as never;
+const number = (s: string) => { const n = s.match(/\d+/g)!.map(Number); return (n[0] + n.at(-1)!) / 2 + (/\da/.test(s) ? 0.5 : 0); };
+for (const [street, units] of Object.entries(listed)) {
+  const at = new Map(Object.entries(units).map(([no, name]) => [name, number(no)]));
+  const pins = els.flatMap((el) => {
+    const t = el.tags, no = t?.["addr:street"] === street && t["addr:housenumber"];
+    if (el.type !== "node" || !no || !/\d/.test(no)) return [];
+    const n = number(no), moved = at.get(t!.name) !== undefined && Math.abs(at.get(t!.name)! - n) > 1; // a pin at an old address
+    return moved ? [] : [{ n, side: Math.trunc(n) === n && !/-/.test(no) ? n % 2 : Number(no.match(/\d+/)![0]) % 2, p: nodes.get(el.id)! }];
+  });
+  // New shops with no street on the map are on this list too.
+  for (let i = shops.length - 1; i >= 0; i--) if (shops[i].street === street || (!shops[i].street && at.has(shops[i].name))) shops.splice(i, 1);
+  for (const [no, name] of Object.entries(units)) {
+    const n = number(no), row = pins.filter((q) => q.side === Number(no.match(/\d+/)![0]) % 2).sort((a, b) => a.n - b.n).filter((q, i, l) => !i || q.n > l[i - 1].n);
+    if (!row.length) throw new Error(`${street} has no numbered pin on the side of ${no}`);
+    const k = Math.min(Math.max(1, row.findIndex((q) => q.n >= n)), row.length - 1), a = row[k - 1] ?? row[0], b = n > row.at(-1)!.n ? row.at(-1)! : row[k] ?? row[0], from = n > row.at(-1)!.n ? row.at(-2) ?? b : a, t = b.n === from.n ? 0 : (n - from.n) / (b.n - from.n);
+    shops.push({ name, at: [r2(from.p[0] + (b.p[0] - from.p[0]) * t), r2(from.p[1] + (b.p[1] - from.p[1]) * t)], kind: "shop", street });
+  }
 }
 
 const city: City = {

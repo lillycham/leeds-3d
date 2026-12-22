@@ -1,0 +1,16 @@
+{
+  "about": "Who trades at which number, checked in December 2026. The map is older. County Arcade, Cross Arcade and Queen Victoria Street: victorialeeds.co.uk, its centre map (in walking order) and shop pages. Queens Arcade: the letting brochure of March 2025, and artandsoulhub.co.uk. A ? marks a number worked out from the walking order only.",
+  "County Arcade": {
+    "1": "Missoma", "3-5?": "Loake", "7": "Yorkshire Jewellery Ltd", "9": "Annoushka", "11-17": "Vivienne Westwood", "19": "Charbonnel et Walker", "21": "Jeffery West", "23": "Cubitts", "25-29": "Aesop", "31-35": "Phillip Stoner", "37?": "Belstaff",
+    "4": "Tumi", "8": "Joseph Cheaney & Sons", "10": "Hair Plus", "12-14?": "The Whisky Shop", "16-18": "Astrid & Miyu", "22-24": "Hawes & Curtis", "26-28": "Reiss", "30?": "Coach", "32": "Watchfinder & Co", "34-36": "Polo Ralph Lauren", "38-40?": "Wax London", "42-44": "Lyle & Scott"
+  },
+  "Cross Arcade": { "4": "Paul Calder Dental", "6-8": "Bravissimo", "7-11": "Finisterre" },
+  "Queen Victoria Street": {
+    "1": "Monica Vinader", "3?": "Jimmy Fairly", "5-7": "Molton Brown", "9-11?": "Carvela", "15-17": "Jo Malone", "19-21": "Berry's", "23-29": "Alo", "33-35": "AllSaints",
+    "2": "Mulberry", "4": "Penhaligon's", "10": "Le Labo", "12-14?": "Kurt Geiger", "16-18": "Michael Kors", "20-22?": "Daniella Draper", "24": "Kiehl's", "24a": "Michelsberg Tailoring", "26": "Thomas Sabo", "28": "L'Occitane", "30-32": "Jigsaw", "34?": "APM Monaco", "36": "Byredo", "38?": "Castle Fine Art", "40?": "Barker"
+  },
+  "Queens Arcade": {
+    "1": "Karma Arts", "3": "Oclae", "5": "Next One Leather", "7": "Movemen", "11-13": "Art & Soul", "15": "Sugarize", "17": "Lay Tea", "19": "Aladdin's Cave",
+    "8": "Shawarma Kingdom", "10": "Picture The Print", "14": "Silver Lining", "16": "Olive & Thai", "18-20": "Olive & Rye"
+  }
+}

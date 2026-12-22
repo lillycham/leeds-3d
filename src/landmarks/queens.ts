@@ -10,9 +10,10 @@ import { Color, Group, LineSegments, Mesh, type PerspectiveCamera, Vector3 } fro
 import type { Font } from "three/addons/loaders/FontLoader.js";
 import type { Height } from "../city/ground.ts";
 import { Sheet } from "../city/mesh.ts";
-import type { Pt } from "../city/types.ts";
+import type { City, Pt } from "../city/types.ts";
 import { fineInk, glass, ink, paper } from "../paper.ts";
 import type { Landmark } from "./index.ts";
+import { on, Signs } from "./signs.ts";
 import { at, Axis, beam, block, clockHands, disc, drum, face, type Frame, oblong, outline, type P2, run, sides, turned, wall, words } from "./kit.ts";
 
 type Wall = Frame & { w: number };
@@ -25,6 +26,7 @@ const col = {
 
 const m = { card: new Sheet(), ink: new Sheet(), fine: new Sheet(), glass: new Sheet() };
 let ground: Height = () => 0;
+let signs: Signs;
 
 /** The balcony floor, the wall top, the ridge, and the ceiling over each way in. */
 const G = 3.78, EAVE = 8.05, RIDGE = 9.4, CEIL = 3.72;
@@ -49,9 +51,9 @@ function pane(f: Frame, hole: P2[], c: Color, xs: number[] = [], zs: number[] = 
   for (const y of zs) face(m.card, f, oblong(Math.min(...s), y - T, Math.max(...s), y + T), [], -0.095, bar);
 }
 
-export function queens(height: Height, roman: Font): Landmark {
+export function queens(city: City, height: Height, roman: Font): Landmark {
   for (const k of Object.keys(m) as (keyof typeof m)[]) m[k] = new Sheet();
-  ground = height;
+  ground = height; signs = new Signs(city, roman);
   const x = new Axis([-140.54, 119.02], [-66.86, 100.25], 4.5), end = x.length - EAST, bays = 14, w = (end - WEST) / bays;
   const level = Array.from({ length: bays }, (_, i) => ground(...x.p(WEST + (i + 0.5) * w, 0)));
   const lands = lane(x, roman), brig = briggate(x, roman);
@@ -67,10 +69,10 @@ export function queens(height: Height, roman: Font): Landmark {
   const body = new Mesh(m.card.mesh(), paper);
   body.castShadow = body.receiveShadow = true;
   const detail = new LineSegments(m.fine.edges(), fineInk);
-  const group = new Group().add(body, new Mesh(m.glass.mesh(), glass), new LineSegments(m.ink.edges(), ink), detail, ...brig.hands.map((h) => h.group));
+  const group = new Group().add(body, new Mesh(m.glass.mesh(), glass), signs.mesh(), new LineSegments(m.ink.edges(), ink), detail, ...brig.hands.map((h) => h.group));
   const spots = [0, 0.33, 0.66, 1].map((t) => { const p = x.p(t * x.length, 0); return new Vector3(p[0], height(...p) + 6, -p[1]); });
   return {
-    group, solids: [], floors: [],
+    group, solids: [], floors: [], signs: signs.all,
     update(camera: PerspectiveCamera, now: Date) {
       const reach = 50 / Math.tan((camera.fov * Math.PI) / 360);
       detail.visible = spots.some((p) => camera.position.distanceTo(p) < reach);
@@ -85,7 +87,7 @@ function bay(x: Axis, a: number, b: number, i: number, z: number, font: Font) {
   const mid = (a + b) / 2, H = x.h;
   for (const left of [true, false]) {
     const f = x.side(a, b, left, z), k = i * 2 + (left ? 0 : 1);
-    shop(f, k, G);
+    shop(f, k, G, undefined, true);
     upper(f, k);
     gallery(f, f.w / 2);
   }
@@ -152,7 +154,7 @@ function joint(x: Axis, s: number, up: number, down: number) {
 }
 
 /** One shopfront: round-cornered windows with small lights over them, panels below, a blank board for the name. */
-function shop(f: Wall, i: number, top: number, c = col.shops[(i * 5 + (i >> 2)) % 6]) {
+function shop(f: Wall, i: number, top: number, c = col.shops[(i * 5 + (i >> 2)) % 6], named = false) {
   const w = f.w / 2, r = w - 0.32, n = Math.max(2, Math.round((r * 2) / 0.95)), door = i % 3 === 1 ? i % n : -1, holes: P2[][] = [];
   for (let k = 0; k < n; k++) {
     const a = -r + (k * 2 * r) / n + 0.05, b = -r + ((k + 1) * 2 * r) / n - 0.05;
@@ -163,6 +165,7 @@ function shop(f: Wall, i: number, top: number, c = col.shops[(i * 5 + (i >> 2)) 
   holes.forEach((h, k) => pane(f, h, c, [], k === door * 2 ? [0.9] : [], c));
   block(m.card, f, oblong(-r, 3.06, r, 3.46), 0, 0.06, c);
   outline(m.ink, f, oblong(-r, 3.06, r, 3.46), 0.065);
+  if (named) signs.add({ f, room: r * 2 - 0.15, size: 0.34, z: 3.26, d: 0.072, color: on(c) });
   for (const [a, b] of [[-w, -w + 0.2], [w - 0.2, w]]) {
     block(m.card, f, oblong(a, -1.3, b, 2.92), 0, 0.12, c);
     block(m.card, f, oblong(a, -1.29, b, 0.42), 0.02, 0.18, c);
@@ -236,7 +239,7 @@ function passage(x: Axis, front: Front, s: number, n: number, seed: number) {
     const a = ends[k];
     for (let i = 0; i < n; i++) {
       const p = a + ((s - a) * i) / n, q = a + ((s - a) * (i + 1)) / n, g = x.side(Math.min(p, q), Math.max(p, q), left, z);
-      shop(g, seed + i * 3, CEIL + 0.05, col.white);
+      shop(g, seed + i * 3, CEIL + 0.05, col.white, true);
       run(m.card, g, -g.w / 2, g.w / 2, [[0, 3.48], [0.05, 3.5], [0.2, CEIL + 0.01]], col.sage, m.ink, false);
     }
   }
@@ -268,6 +271,12 @@ function floor(x: Axis, a: Front, b: Front, marks: number[]) {
 
 type Front = { f: Wall; z: number };
 
+/** Places for names on a long board over the shops, about one every 3.5 m. */
+function names(f: Frame, a: number, b: number, z: number, d: number, color: Color, street: string) {
+  const n = Math.max(1, Math.round((b - a) / 3.5)), w = (b - a) / n;
+  for (let k = 0; k < n; k++) signs.add({ f: part(f, a + k * w, a + (k + 1) * w), room: w - 0.8, size: 0.46, z, d, color, street });
+}
+
 /** Square window with a painted frame round it. */
 function framed(f: Frame, c: number, w: number, z0: number, z1: number, xs: number[], zs: number[], frame: number) {
   const hole = oblong(c - w / 2, z0, c + w / 2, z1);
@@ -283,7 +292,7 @@ function lane(x: Axis, font: Font): Front {
   const [n0, n1] = [x.h, -x.h].map((o) => x.meet(f, o)[1]), centres: number[] = [], posts: number[] = [];
   let s = -W;
   for (const n of [2, 2, 3, 2, 2, 0]) { posts.push(s + P / 2); s += P; for (let k = 0; k < n; k++) { centres.push(s + b / 2); s += b; } }
-  for (const [a, e, seed] of [[-W, n0, 31], [n1, W, 35]]) { const n = Math.round((e - a) / 2.9); for (let k = 0; k < n; k++) shop(part(f, a + ((e - a) * k) / n, a + ((e - a) * (k + 1)) / n), seed + k, CEIL, col.stone); }
+  for (const [a, e, seed] of [[-W, n0, 31], [n1, W, 35]]) { const n = Math.round((e - a) / 2.9); for (let k = 0; k < n; k++) shop(part(f, a + ((e - a) * k) / n, a + ((e - a) * (k + 1)) / n), seed + k, CEIL, col.stone); names(f, a, e, 4.1, 0.152, col.gold, "Lands Lane"); }
   block(m.card, f, oblong(-W, 3.7, W, 4.5), -0.5, 0.14, col.deep, true);
   run(m.card, f, -W, W, [[0.14, 4.5], [0.24, 4.52], [0.24, 4.6], [-0.1, 4.72]], col.slate, m.ink);
   words(m.card, f, font, "QUEEN'S  ARCADE", 0.46, (n0 + n1) / 2, 3.93, 0.15, col.gold, 2.5);
@@ -327,7 +336,7 @@ function lane(x: Axis, font: Font): Front {
 function briggate(x: Axis, font: Font): Front & { hands: ReturnType<typeof clockHands>[] } {
   const z = ground(...x.p(x.length - 2, 0)), g = wall([-67.74, 92.25], [-65.46, 111.5], z), f: Wall = { ...g, o: at(g, 0, 0, 0.35).slice(0, 2) as Pt }, W = f.w / 2, J = -W + 8.1;
   const [n0, n1] = [-x.h, x.h].map((o) => x.meet(f, o)[1]);
-  for (const [a, e, c, seed] of [[-W, n0, col.shops[4], 13], [n1, W, col.white, 20]] as const) { const n = Math.round((e - a) / 2.8); for (let k = 0; k < n; k++) shop(part(f, a + ((e - a) * k) / n, a + ((e - a) * (k + 1)) / n), seed + k, CEIL, c); block(m.card, f, oblong(a, 3.7, e, 4.45), -0.5, 0.1, c, true); }
+  for (const [a, e, c, seed] of [[-W, n0, col.shops[4], 13], [n1, W, col.white, 20]] as const) { const n = Math.round((e - a) / 2.8); for (let k = 0; k < n; k++) shop(part(f, a + ((e - a) * k) / n, a + ((e - a) * (k + 1)) / n), seed + k, CEIL, c); block(m.card, f, oblong(a, 3.7, e, 4.45), -0.5, 0.1, c, true); names(f, a, e, 4.07, 0.112, on(c), "Briggate"); }
   block(m.card, f, oblong(n0, 3.7, n1, 4.47), -0.5, 0.16, col.white, true);
   outline(m.ink, f, oblong(n0 + 0.15, 3.78, n1 - 0.15, 4.4), 0.165);
   words(m.card, f, font, "QUEEN'S ARCADE", 0.42, (n0 + n1) / 2, 3.94, 0.17, col.gold);

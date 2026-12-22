@@ -9,9 +9,10 @@ import { Color, Group, LineSegments, Mesh, type PerspectiveCamera, Vector3 } fro
 import type { Font } from "three/addons/loaders/FontLoader.js";
 import type { Height } from "../city/ground.ts";
 import { Sheet } from "../city/mesh.ts";
-import type { Pt } from "../city/types.ts";
+import type { City, Pt } from "../city/types.ts";
 import { fineInk, glass, ink, paper } from "../paper.ts";
 import type { Landmark } from "./index.ts";
+import { on, Signs } from "./signs.ts";
 import { at, Axis, beam, block, disc, drum, face, type Frame, oblong, outline, type P2, run, sides, wall, words } from "./kit.ts";
 
 type Wall = Frame & { w: number };
@@ -22,6 +23,7 @@ const col = {
 };
 
 const m = { card: new Sheet(), ink: new Sheet(), fine: new Sheet(), glass: new Sheet() };
+let signs: Signs;
 
 /** The ceiling over each way in, the upper floor, the head of its openings, the wall top and the glass. */
 const CEIL = 3.15, UP = 3.95, HEAD = 6.25, TOP = 8.2, ROOF = 8.0;
@@ -38,8 +40,9 @@ function pane(f: Frame, hole: P2[], c: Color, xs: number[] = [], bar = col.white
   for (const x of xs) face(m.card, f, oblong(x - 0.035, hole[0][1], x + 0.035, hole[2][1]), [], -deep + 0.02, bar);
 }
 
-export function central(height: Height, roman: Font): Landmark {
+export function central(city: City, height: Height, roman: Font): Landmark {
   for (const k of Object.keys(m) as (keyof typeof m)[]) m[k] = new Sheet();
+  signs = new Signs(city, roman);
   const x = new Axis([-68.41, -104.53], [-12.13, -110.45], 4), z = height(...x.p(x.length / 2, 0)), end = x.length - EAST, bays = 8, w = (end - WEST) / bays;
   const a = briggate(x, z, roman), b = road(x, z, roman);
 
@@ -51,10 +54,10 @@ export function central(height: Height, roman: Font): Landmark {
   const body = new Mesh(m.card.mesh(), paper);
   body.castShadow = body.receiveShadow = true;
   const detail = new LineSegments(m.fine.edges(), fineInk);
-  const group = new Group().add(body, new Mesh(m.glass.mesh(), glass), new LineSegments(m.ink.edges(), ink), detail);
+  const group = new Group().add(body, new Mesh(m.glass.mesh(), glass), signs.mesh(), new LineSegments(m.ink.edges(), ink), detail);
   const spots = [0, 0.5, 1].map((t) => { const p = x.p(t * x.length, 0); return new Vector3(p[0], z + 6, -p[1]); });
   return {
-    group, solids: [], floors: [],
+    group, solids: [], floors: [], signs: signs.all,
     update(camera: PerspectiveCamera) {
       const reach = 50 / Math.tan((camera.fov * Math.PI) / 360);
       detail.visible = spots.some((p) => camera.position.distanceTo(p) < reach);
@@ -69,6 +72,7 @@ function bay(x: Axis, a: number, b: number, i: number, z: number) {
   for (const left of [true, false]) {
     const f = x.side(a, b, left, z), w = f.w / 2, u: Wall = { ...f, o: at(f, 0, 0, OUT).slice(0, 2) as Pt };
     shop(f, i + (left ? 0 : 1), CEIL + 0.02);
+    signs.add({ f, room: f.w - 0.8, size: 0.36, z: 3.275, d: OUT + 0.032, color: col.letter });
     // The stone band, and the white edge of the upper floor.
     run(m.card, f, -w, w, [[0, 3.05], [OUT + 0.02, 3.05], [OUT + 0.02, 3.5], [OUT, 3.5]], col.beige, m.ink);
     run(m.card, u, -w, w, [[0, 3.5], [0, UP], [-0.5, UP]], col.white, m.ink);
@@ -138,6 +142,7 @@ function passage(x: Axis, { f }: Front, s: number, z: number) {
     const p = ends[k] + ((s - ends[k]) * i) / n, q = ends[k] + ((s - ends[k]) * (i + 1)) / n, g = x.side(Math.min(p, q), Math.max(p, q), left, z), r = g.w / 2, hole = oblong(-r + 0.06, 0.2, r - 0.06, 2.95);
     face(m.card, g, oblong(-r, -0.8, r, CEIL + 0.05), [hole], 0, col.beige);
     pane(g, hole, col.beige, [0], col.dark);
+    signs.add({ f: g, room: g.w - 0.5, size: 0.34, z: 2.55, d: -0.07, color: col.white, board: { h: 0.5, color: col.dark } });
   }
   m.card.cap([[x.p(ends[0], H), x.p(ends[1], -H), x.p(s, -H), x.p(s, H)]], z + CEIL, col.white, true);
   for (let k = 0; k < 9; k++) {
@@ -169,7 +174,8 @@ function street(f: Wall, top: number, frame: Color, n: number) {
   const w = f.w / 2, holes = Array.from({ length: n }, (_, k) => oblong(-w + 0.22 + (k * (f.w - 0.44)) / n + 0.04, 0.35, -w + 0.22 + ((k + 1) * (f.w - 0.44)) / n - 0.04, 2.8));
   face(m.card, f, oblong(-w, -1.4, w, top), holes, 0, frame);
   for (const h of holes) pane(f, h, frame);
-  outline(m.ink, f, oblong(-w + 0.25, 2.92, w - 0.25, 3.32), 0.006); // a blank board for the name
+  outline(m.ink, f, oblong(-w + 0.25, 2.92, w - 0.25, 3.32), 0.006); // a board for the name
+  signs.add({ f, room: f.w - 0.8, size: 0.38, z: 3.12, d: 0.014, color: on(frame) });
 }
 
 /** Closes the ends of a front that stands out from the building, and the back of its top, which shows over a lower roof. */

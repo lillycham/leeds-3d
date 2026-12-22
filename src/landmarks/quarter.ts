@@ -11,6 +11,7 @@ import { Sheet } from "../city/mesh.ts";
 import type { City, Poly, Pt } from "../city/types.ts";
 import { fineInk, glass, ink, paper } from "../paper.ts";
 import type { Landmark } from "./index.ts";
+import { GILT, Signs } from "./signs.ts";
 import { arch, at, Axis, beam as bar, block, disc, drum, face, type Frame, glaze, oblong, outline, type P2, run, sides, turned, wall, words } from "./kit.ts";
 
 type Wall = Frame & { w: number };
@@ -25,12 +26,14 @@ const m = { card: new Sheet(), ink: new Sheet(), fine: new Sheet(), iron: new Sh
 let lamps: [x: number, y: number, z: number, r: number][] = [];
 let solids: Poly[] = [];
 let ground: Height = () => 0;
+let signs: Signs;
 
 export const ARCADES = ["County Arcade", "Cross Arcade", "Queen Victoria Street"];
 
 export function quarter(city: City, height: Height, roman: Font): Landmark {
   for (const k of Object.keys(m) as (keyof typeof m)[]) m[k] = new Sheet();
   lamps = []; solids = []; ground = height;
+  signs = new Signs(city, roman, city.buildings.find((b) => b.name === "Victoria Quarter")?.polys);
 
   const crossing: Pt = [18.82, 105.57];
   const west = new Axis([-47.3, 117.42], crossing, 8.4), east = new Axis(crossing, [69.3, 98.69], 8.4);
@@ -62,10 +65,10 @@ export function quarter(city: City, height: Height, roman: Font): Landmark {
   const pools = new Mesh(m.pools.mesh(), new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.2, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }));
   const globes = new InstancedMesh(new SphereGeometry(1, 14, 10), new MeshBasicMaterial({ color: "#fff4d6" }), lamps.length);
   lamps.forEach(([x, y, z, r], i) => globes.setMatrixAt(i, new Matrix4().makeScale(r, r, r).setPosition(x, z, -y)));
-  const group = new Group().add(body, new Mesh(m.glass.mesh(), glass), stained, pools, globes, new LineSegments(m.ink.edges(), ink), iron, detail);
+  const group = new Group().add(body, new Mesh(m.glass.mesh(), glass), signs.mesh(), stained, pools, globes, new LineSegments(m.ink.edges(), ink), iron, detail);
   const spots = [west.p(5, 0), west.p(35, 0), crossing, east.p(25, 0), east.p(48, 0), south.p(5, 0), south.p(25, 0), [-45, 91], [-10, 86], [50, 78]].map((p) => new Vector3(p[0], height(p[0], p[1]) + 5, -p[1]));
   return {
-    group, solids, floors: [],
+    group, solids, floors: [], signs: signs.all,
     update(camera: PerspectiveCamera) {
       const reach = 60 / Math.tan((camera.fov * Math.PI) / 360);
       detail.visible = spots.some((p) => camera.position.distanceTo(p) < reach);
@@ -130,6 +133,7 @@ function rib(x: Axis, s: number, z: number) {
 function bay(f: Wall, i: number, open = false) {
   const w = f.w / 2, deep = 0.75; // columns and balcony stand out from the wall
   if (!open) {
+    signs.add({ f, room: f.w - 0.76, size: 0.46, z: 3.37, d: 0.045, color: GILT, board: { h: 0.54, color: col.dark } });
     // Shop: dark frame, tall panes, a door in the middle, a swinging oval sign.
     face(m.card, f, oblong(-w, -0.6, w, BALCONY), [], 0, col.dark);
     const r = w - 0.38;
@@ -375,6 +379,7 @@ function shopBay(f: Wall, i: number, n: number) {
   face(m.card, o, oblong(-w, -3, w, 0.5), [], 0, col.dark);
   face(m.card, o, oblong(-w, 0.4, w, 4.5), [], -0.05, col.dark);
   if (f.w > 2.6) {
+    signs.add({ f: o, room: f.w - 0.8, size: 0.44, z: 4.275, d: 0.212, color: GILT });
     const r = w - 0.4, parts = [[-r, -r + (2 * r) * 0.36], [-r + 2 * r * 0.4, -r + 2 * r * 0.6], [-r + 2 * r * 0.64, r]];
     parts.forEach(([a, b], k) => { const p = oblong(a, k === 1 ? 0.1 : 0.55, b, 3.0); face(m.card, o, p, [], -0.03, col.pane); outline(m.ink, o, p, -0.025); face(m.card, o, arch((a + b) / 2, (b - a) / 2 - 0.04, 3.1, 3.12, 6).map(([s, z]): P2 => [s, 3.12 + (z - 3.12) * 0.45]), [], -0.03, col.pane); });
     for (const sg of [-1, 1]) block(m.card, o, oblong(sg > 0 ? w - 0.3 : -w, -1, sg > 0 ? w : -w + 0.3, 4.45), -0.05, 0.12, col.dark);

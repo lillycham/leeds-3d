@@ -30,7 +30,6 @@ test("an outline splits at its corners", () => {
 test("the real shops land on their own streets, and no shop stands across a yard", () => {
   const { plots: { houses } } = model(), units = houses.flatMap((h) => h.units.map((u) => ({ ...u, h })));
   const on = (name: string) => units.filter((u) => u.shop?.name === name).map((u) => u.h.street!.name);
-  assert.ok(on("Louis Vuitton").includes("Briggate"));
   assert.ok(on("Neon Cactus").includes("Call Lane"));
   assert.ok(on("Ghosted").includes("Commercial Street"));
   // Shops with an outline can have a front on two streets, so only count the pins.

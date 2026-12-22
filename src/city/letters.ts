@@ -26,12 +26,12 @@ export class Letters {
     return g;
   }
 
-  /** Centres a line of words on the wall, no wider than `room`. */
-  write(to: Sheet, f: Frame, text: string, room: number, size: number, z: number, d: number, c: Color) {
+  /** Centres a line of words on the wall, no wider than `room`. `bow` bends it round a curved front. */
+  write(to: Sheet, f: Frame, text: string, room: number, size: number, z: number, d: number, c: Color, bow = (_: number) => 0) {
     const gs = [...text].map((ch) => this.glyph(ch)), long = gs.reduce((s, g) => s + g.wide, 0), k = Math.min(size, room / long);
     let x = (-long * k) / 2;
     for (const g of gs) {
-      const p = g.tris.map(([s, y]) => at(f, x + s * k, z + (y - 0.33) * k, d));
+      const p = g.tris.map(([s, y]) => at(f, x + s * k, z + (y - 0.33) * k, d + bow(x + s * k)));
       for (let i = 0; i < p.length; i += 3) to.tri(p[i], p[i + 1], p[i + 2], c);
       x += g.wide * k;
     }

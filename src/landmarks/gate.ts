@@ -1,15 +1,16 @@
 // Victoria Gate and John Lewis, by ACME, 2016.
 // Outlines and heights come from the map and the lidar. The plan of the arcades follows the architects' ground-floor plan.
 // The facades follow photographs, and published sizes: a diagonal grid of 4.2 m, no more than 40 cm deep.
-// Guessed: which diamonds are glass, the number of rows, window places, and all the shops.
+// Guessed: which diamonds are glass, the number of rows, window places, and the shopfronts. The names are real (see signs.ts).
 import { Color, Group, LineSegments, Mesh, MeshBasicMaterial, type PerspectiveCamera, Vector3 } from "three";
 import type { Font } from "three/addons/loaders/FontLoader.js";
 import type { Height } from "../city/ground.ts";
 import { distance } from "../city/line.ts";
 import { Sheet } from "../city/mesh.ts";
-import type { Building, Poly, Pt } from "../city/types.ts";
+import type { Building, City, Poly, Pt } from "../city/types.ts";
 import { fineInk, glass, ink, paper } from "../paper.ts";
 import type { Landmark } from "./index.ts";
+import { Signs } from "./signs.ts";
 import { at, beam, block, drum, face, type Frame, oblong, outline, type P2, Path, run, skin, wall, words } from "./kit.ts";
 
 const col = {
@@ -150,8 +151,9 @@ const SOUTH_WALL = [[380, 468], [400, 470], [430, 468], [470, 464], [510, 458], 
 /** The leaf-shaped island, anticlockwise from its west tip. */
 const ISLAND = [[410, 433], [413, 440], [425, 446], [445, 447], [480, 442], [510, 436], [531, 432], [534, 428], [534, 395], [531, 392], [510, 394], [480, 399], [445, 410], [425, 419], [414, 426]].map(([x, y]) => plan(x, y));
 
-export function victoriaGate(b: Building, height: Height, roman: Font): Landmark {
+export function victoriaGate(b: Building, height: Height, roman: Font, city: City): Landmark {
   start();
+  const signs = new Signs(city, roman, b.polys, 20, false);
   const r = b.polys[0][0], find = (x: number, y: number) => r.reduce((k, q, i) => (Math.hypot(q[0] - x, q[1] - y) < Math.hypot(r[k][0] - x, r[k][1] - y) ? i : k), 0);
   const part = (i: number, j: number) => { const out: Pt[] = []; for (let k = i; ; k = (k + 1) % r.length) { out.push(r[k]); if (k === j) return out; } };
   const z = height(165, 80);
@@ -186,7 +188,7 @@ export function victoriaGate(b: Building, height: Height, roman: Font): Landmark
   // Each runs with the arcade on its right, which is where the shops face.
   // The outer two turn the corner at the far end, to close the blocks where they meet the link.
   const inN = new Path(round([...NORTH_WALL, r[ne]], 1.5)), inS = new Path(round([r[se], ...[...SOUTH_WALL].reverse()], 1.5)), isle = new Path(ISLAND, true);
-  for (const p of [inN, inS, isle]) { shops(p, height); quilt(p, z); }
+  for (const p of [inN, inS, isle]) { shops(p, height, signs); quilt(p, z); }
 
   const link: Pt[] = [r[se], r[(se + 2) % r.length], r[(ne + r.length - 2) % r.length], r[ne]];
   const hall: Pt[] = [...SOUTH_WALL, link[0], link[1], link[2], link[3], ...[...NORTH_WALL].reverse()];
@@ -199,7 +201,8 @@ export function victoriaGate(b: Building, height: Height, roman: Font): Landmark
 
   // The solid outlines run part of the way into the bow fronts, so there is no pocket behind the glass to stand in.
   const { group, see } = finish([[134, 90], [170, 82], [200, 80], [180, 110], [215, 95], [170, 42], [185, 142], [135, 60]], z, 65);
-  return { group, solids: [[[...northStreet, [138.1, 100.4], ...inN.offset(0.5, 1)]], [[[133.3, 80.8], ...southStreet, ...inS.offset(0.5, 1)]], [isle.offset(0.5, 1).slice(1)], ...columns] as Poly[], floors: [], update: see };
+  group.add(signs.mesh());
+  return { group, solids: [[[...northStreet, [138.1, 100.4], ...inN.offset(0.5, 1)]], [[[133.3, 80.8], ...southStreet, ...inS.offset(0.5, 1)]], [isle.offset(0.5, 1).slice(1)], ...columns] as Poly[], floors: [], signs: signs.all, update: see };
 }
 
 let columns: Poly[] = [];
@@ -262,7 +265,7 @@ function screen(p: Path, z: number, z0: number, z1: number) {
 }
 
 /** Bow-fronted glass shops: black plinth, black fascia, a glass rail on top. */
-function shops(p: Path, height: Height) {
+function shops(p: Path, height: Height, signs: Signs) {
   const n = Math.round(p.length / 4.6), w = p.length / n, K = 8, bulge = (t: number) => 0.25 + 0.6 * Math.sin(t * Math.PI) ** 0.8;
   for (let i = 0; i < n; i++) {
     const z = height(...p.at((i + 0.5) * w, 1)), q = (k: number, y: number, more = 0) => [...p.at((i + k / K) * w, bulge(k / K) + more), z + y];
@@ -278,6 +281,8 @@ function shops(p: Path, height: Height) {
       for (const [y, d] of [[0.55, 0.085], [3.95, 0.105], [4.95, 0.105], [5.95, 0.045]]) m.ink.line(q(k, y, d), q(k + 1, y, d));
       m.fine.line(q(k, 0.55, 0.01), q(k, 3.95, 0.01));
     }
+    const g = p.wall(i * w, (i + 1) * w, z);
+    if (g.w > w * 0.97) signs.add({ f: g, room: g.w - 1, size: 0.56, z: 4.45, d: 0.125, color: col.rib, bow: (s) => bulge(Math.max(0, Math.min(1, s / g.w + 0.5))) });
     // A white square sign, end-on.
     const f = p.wall(i * w - 0.5, i * w + 0.5, z), sign: Frame = { o: at(f, 0, 0, 0.85).slice(0, 2) as Pt, t: f.n, n: [-f.t[0], -f.t[1]], z };
     block(m.card, sign, oblong(-0.42, 3.98, 0.42, 4.82), -0.05, 0.05, col.rib, true);

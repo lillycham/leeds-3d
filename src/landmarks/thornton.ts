@@ -9,6 +9,7 @@ import { Sheet } from "../city/mesh.ts";
 import type { City, Poly, Pt } from "../city/types.ts";
 import { fineInk, glass, ink, paper } from "../paper.ts";
 import type { Landmark } from "./index.ts";
+import { GILT, Signs } from "./signs.ts";
 import { at, Axis, block, clockHands, disc, drum, face, type Frame, glaze, oblong, outline, type P2, place, run, sides, turned, wall, words } from "./kit.ts";
 
 type Wall = Frame & { w: number };
@@ -23,6 +24,7 @@ const col = {
 const m = { card: new Sheet(), ink: new Sheet(), fine: new Sheet(), glass: new Sheet() };
 let solids: Poly[] = [];
 let ground: Height = () => 0;
+let signs: Signs;
 
 /** Wall top, where the glass springs, and how far it rises. */
 const SPRING = 9.9, RISE = 2.95, SHOP = 3.75, GATE = 6;
@@ -37,7 +39,7 @@ const hood = (c: number, half: number, spring: number) => lancet(c, half, spring
 
 export function thornton(city: City, height: Height, roman: Font): Landmark {
   for (const k of Object.keys(m) as (keyof typeof m)[]) m[k] = new Sheet();
-  solids = []; ground = height;
+  solids = []; ground = height; signs = new Signs(city, roman);
   const x = new Axis([-136, 148.65], [-62.2, 138.75], 5.6), end = x.length - GATE, bays = 10, w = (end - GATE) / bays;
 
   for (let i = 0; i < bays; i++) bay(x, GATE + i * w, GATE + (i + 1) * w, i);
@@ -48,10 +50,10 @@ export function thornton(city: City, height: Height, roman: Font): Landmark {
   const body = new Mesh(m.card.mesh(), paper);
   body.castShadow = body.receiveShadow = true;
   const detail = new LineSegments(m.fine.edges(), fineInk);
-  const group = new Group().add(body, new Mesh(m.glass.mesh(), glass), new LineSegments(m.ink.edges(), ink), detail, clock.group);
+  const group = new Group().add(body, new Mesh(m.glass.mesh(), glass), signs.mesh(), new LineSegments(m.ink.edges(), ink), detail, clock.group);
   const spots = [0, 0.33, 0.66, 1].map((t) => { const p = x.p(t * x.length, 0); return new Vector3(p[0], height(...p) + 6, -p[1]); });
   return {
-    group, solids, floors: [],
+    group, solids, floors: [], signs: signs.all,
     update(camera: PerspectiveCamera, now: Date) {
       const reach = 50 / Math.tan((camera.fov * Math.PI) / 360);
       detail.visible = spots.some((p) => camera.position.distanceTo(p) < reach);
@@ -96,6 +98,7 @@ function bay(x: Axis, a: number, b: number, i: number) {
 function side(f: Wall, i: number) {
   const w = f.w / 2, u: Frame = { ...f, o: at(f, 0, 0, 0.3).slice(0, 2) as Pt }, tint = { trim: col.trim, pane: col.pane, sash: col.sash };
   face(m.card, f, oblong(-w, -0.8, w, SHOP), [], 0.12, col.wood);
+  signs.add({ f, room: f.w - 0.3, size: 0.36, z: 3.275, d: 0.352, color: GILT });
   const r = w - 0.28, door = i % 3 === 0 ? 0.45 : 0;
   for (const [a, b, lo] of door ? [[-r, r - 0.95, 0.6], [r - 0.85, r, 0.05]] : [[-r, -0.04, 0.6], [0.04, r, 0.6]]) {
     face(m.card, f, oblong(a, lo, b, 2.75), [], 0.14, col.pane);
@@ -389,6 +392,7 @@ function sideFronts(city: City) {
 function shop(g: Wall, briggate: boolean) {
   const f: Wall = { ...g, o: at(g, 0, 0, 0.45).slice(0, 2) as Pt }, w = f.w / 2, top = briggate ? 12.2 : 10.9, tint = { trim: col.stone, pane: col.pane, sash: col.sash };
   face(m.card, f, oblong(-w, -2.5, w, 4.4), [], -0.05, col.wood);
+  signs.add({ f, room: f.w - 0.8, size: 0.46, z: 3.72, d: 0.132, color: GILT, street: briggate ? "Briggate" : "Lands Lane" });
   const r = w - 0.45;
   for (const [a, b, lo] of [[-r, -0.65, 0.55], [-0.55, 0.55, 0.05], [0.65, r, 0.55]]) { face(m.card, f, oblong(a, lo, b, 3.1), [], -0.03, col.pane); outline(m.ink, f, oblong(a, lo, b, 3.1), -0.025); }
   run(m.card, f, -w, w, [[-0.05, 3.3], [0.12, 3.4], [0.12, 4.05], [0.34, 4.2], [0.34, 4.35], [0, 4.45]], col.wood, m.ink);

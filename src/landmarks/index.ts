@@ -7,6 +7,7 @@ import type { Floor } from "../move/levels.ts";
 import type { Cut } from "../move/slice.ts";
 import type { Way } from "./hall1904.ts";
 import type { Slot } from "./stalls.ts";
+import type { Sign } from "./signs.ts";
 import { church } from "./church.ts";
 import { cornExchange } from "./corn.ts";
 import { johnLewis, victoriaGate } from "./gate.ts";
@@ -23,6 +24,8 @@ export type Landmark = {
   rooms?: { name: string; poly: Pt[] }[];
   /** Market stalls and the shop that each one was given. */
   stands?: Slot[];
+  /** Places for shop names, and the shops that took them. */
+  signs?: Sign[];
   /** Doors that lead in from the street. */
   ways?: Way[];
   /** What stops a walker. */
@@ -58,7 +61,10 @@ export function landmarks(city: City, height: Height, roman: Font): Landmark[] {
   });
   const back = city.buildings.filter((b) => BACK.includes(b.name ?? ""));
   city.buildings = city.buildings.filter((b) => !back.includes(b));
-  made.push(halls(back, city, height, roman), quarter(city, height, roman), thornton(city, height, roman), queens(height, roman), central(height, roman), trinity(height));
+  made.push(halls(back, city, height, roman), quarter(city, height, roman), thornton(city, height, roman), queens(city, height, roman), central(city, height, roman), trinity(height));
+  // A shop with its name on a landmark does not need another front.
+  const named = new Set(made.flatMap((l) => l.signs ?? []).map((s) => s.shop));
+  city.shops = city.shops.filter((s) => !named.has(s));
   city.arcades = city.arcades.filter((a) => !FLOORED.includes(a.name));
   return made;
 }
