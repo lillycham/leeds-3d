@@ -10,8 +10,12 @@ export type Roof =
   | { kind: "stepped"; layers: { h: number; polys: Poly[] }[] }
   | ({ kind: "folded" } & Fold);
 
-/** Facets as x, y, z triples, and the wall tops as pairs of points with the building on the left. */
-export type Fold = { tris: number[]; rim: number[] };
+/**
+ * Facets as x, y, z triples, and the wall tops as pairs of points with the building on the left. `steps` are the walls
+ * between two pieces of the roof: x, y, foot, top at each end, with the higher piece on the left. Foot and top are the
+ * same along a fold.
+ */
+export type Fold = { tris: number[]; rim: number[]; steps: number[] };
 
 export type Windows = "sash" | "pair" | "round" | "bay" | "wide" | "strip" | "blank";
 

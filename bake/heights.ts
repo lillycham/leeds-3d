@@ -1,7 +1,7 @@
 // Chooses the simplest roof that explains the lidar heights inside one footprint.
 import type { Roof } from "../src/city/types.ts";
 import { fold } from "./fold.ts";
-import { area, box, inPoly, meet, union, type Poly, type Pt } from "./geom.ts";
+import { box, inPoly, type Poly, type Pt } from "./geom.ts";
 
 /** A height reading. `d` is metres to the nearest wall. */
 export type Sample = { at: Pt; h: number; d: number };
@@ -85,27 +85,7 @@ export function fitRoof(polys: Poly[], samples: Sample[]): { h: number; roof: Ro
   const inner = solid.filter((s) => s.d > 2);
   const simple = pitched(polys, inner.length > 20 ? inner : rimmed, flatErr);
   if (simple) return simple;
-  const steps = stepped(polys, samples);
-  if (steps && steps.err < 0.6 && sloping(samples) < 0.4 && steps.layers.length <= 3)
-    return { h: steps.h, roof: steps.layers.length ? { kind: "stepped", layers: steps.layers } : { kind: "flat" } };
-  const f = fold(polys, samples);
-  const rim = f.fold.rim.filter((_, i) => i % 3 === 2);
-  return { h: median(rim), roof: { kind: "folded", ...f.fold } };
-}
-
-/** Share of the roof that slopes like a roof: not level, and not a cliff between two levels. */
-function sloping(samples: Sample[]) {
-  const key = (x: number, y: number) => Math.round(x * 2) * 65536 + Math.round(y * 2);
-  const h = new Map(samples.map((s) => [key(...s.at), s.h]));
-  let slopes = 0, seen = 0;
-  for (const { at: [x, y] } of samples) {
-    const [e, w, n, s] = [h.get(key(x + 1, y)), h.get(key(x - 1, y)), h.get(key(x, y + 1)), h.get(key(x, y - 1))];
-    if (e === undefined || w === undefined || n === undefined || s === undefined) continue;
-    const g = Math.hypot(e - w, n - s) / 2;
-    seen++;
-    if (g > 0.2 && g < 1.5) slopes++;
-  }
-  return seen ? slopes / seen : 0;
+  return fold(polys, samples);
 }
 
 function pitched(polys: Poly[], samples: Sample[], flatErr: number) {
@@ -132,54 +112,4 @@ function pitched(polys: Poly[], samples: Sample[], flatErr: number) {
     }
   }
   return best && best.err < flatErr * 0.55 && best.h > LOW ? { h: best.h, roof: best.roof } : undefined;
-}
-
-const CELL = 2;
-
-/** Card layers: groups of similar height, cut on a grid turned to line up with the walls. */
-function stepped(polys: Poly[], samples: Sample[]) {
-  const whole = area(polys);
-  const sorted = samples.map((s) => s.h).sort((a, b) => a - b);
-  const groups: number[][] = [];
-  for (const h of sorted) {
-    const g = groups.at(-1);
-    if (g && h - g[0] < 2.4) g.push(h);
-    else groups.push([h]);
-  }
-  const enough = Math.max(20, whole * 0.04) * (samples.length / whole);
-  const levels = groups.filter((g) => g.length > enough).map(median);
-  if (!levels.length) return;
-
-  const { a } = box(polys.reduce((m, p) => (area([p]) > area([m]) ? p : m))[0]);
-  const c = Math.cos(a), s = Math.sin(a);
-  const cells = new Map<string, number[]>();
-  for (const p of samples) {
-    const u = Math.floor((p.at[0] * c + p.at[1] * s) / CELL), v = Math.floor((-p.at[0] * s + p.at[1] * c) / CELL);
-    const k = `${u},${v}`;
-    cells.set(k, [...(cells.get(k) ?? []), p.h]);
-  }
-  const level = new Map([...cells].map(([k, v]) => [k, median(v)]));
-  const layers: { h: number; polys: Poly[] }[] = [];
-  let below = levels[0];
-  for (const h of levels.slice(1)) {
-    const cut = (below + h) / 2;
-    if (h - below < 1.5) continue;
-    const boxes: Poly[] = [];
-    for (const [k] of level) {
-      const [u, v] = k.split(",").map(Number);
-      let up = 0, seen = 0;
-      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
-        const q = level.get(`${u + i},${v + j}`);
-        if (q !== undefined) { seen++; if (q > cut) up++; }
-      }
-      if (up / seen <= 0.5) continue; // majority vote with the neighbours: removes vents, aerials and noise
-      const turn = (x: number, y: number): Pt => [x * c - y * s, x * s + y * c];
-      const [x0, y0] = [u * CELL, v * CELL];
-      boxes.push([[turn(x0, y0), turn(x0 + CELL, y0), turn(x0 + CELL, y0 + CELL), turn(x0, y0 + CELL)]]);
-    }
-    const shape = meet(union(boxes), polys).filter((p) => area([p]) > 20);
-    if (shape.length) { layers.push({ h, polys: shape }); below = h; }
-  }
-  const top = (p: Pt) => layers.findLast((l) => l.polys.some((q) => inPoly(p, q)))?.h ?? levels[0];
-  return { h: levels[0], layers, err: mean(samples.map((s) => Math.abs(s.h - top(s.at)))) };
 }

@@ -3,7 +3,8 @@ import { card, glass, ink, paper } from "../paper.ts";
 import type { Height } from "./ground.ts";
 import { distance } from "./line.ts";
 import { Sheet, split } from "./mesh.ts";
-import type { Building, City, Fold, Pt } from "./types.ts";
+import { inRing } from "../move/walls.ts";
+import type { Building, City, Fold, Poly, Pt } from "./types.ts";
 
 /** Headroom where a yard passes under a building, measured from the highest ground in the yard. */
 const HEADROOM = 2.9;
@@ -18,48 +19,68 @@ export function buildings(city: City, height: Height): Group {
   return new Group().add(mesh, new LineSegments(s.edges(), ink));
 }
 
+/** The level at a point of a stepped roof, above the building's base. */
+const level = (b: Building, p: Pt) => (b.roof.kind === "stepped" ? b.roof.layers.findLast((l) => l.polys.some((q) => inside(p, q)))?.h : undefined) ?? b.h;
+const inside = (p: Pt, [o, ...holes]: Poly) => inRing(...p, o) && !holes.some((h) => inRing(...p, h));
+
+/** Wall tops and inner walls, in the form that `Fold` has them. */
+function edges(b: Building): Pick<Fold, "rim" | "steps"> {
+  if (b.roof.kind === "folded") return b.roof;
+  const rim: number[] = [], steps: number[] = [], own = b.polys.flat(), upper = b.roof.kind === "stepped" ? b.roof.layers.flatMap((l) => l.polys.flat()) : [], corners = [...own, ...upper].flat();
+  // Goes along a ring in the pieces between corners of any other, and gives the heights just inside and just outside.
+  const along = (r: Pt[], each: (a: Pt, b: Pt, z: number, beyond: number | undefined) => void) => r.forEach((p, i) => {
+    const q = r[(i + 1) % r.length], dx = q[0] - p[0], dy = q[1] - p[1], l = Math.hypot(dx, dy);
+    if (l < 0.01) return;
+    const stops = corners.map((c) => ({ c, t: ((c[0] - p[0]) * dx + (c[1] - p[1]) * dy) / l, d: Math.abs((c[0] - p[0]) * dy - (c[1] - p[1]) * dx) / l }))
+      .filter((k) => k.d < 0.03 && k.t > 0.05 && k.t < l - 0.05).sort((m, n) => m.t - n.t).map((k): Pt => [p[0] + (dx * k.t) / l, p[1] + (dy * k.t) / l]);
+    const row = [p, ...stops, q];
+    for (let k = 1; k < row.length; k++) {
+      const [m, n] = [row[k - 1], row[k]], x = (m[0] + n[0]) / 2, y = (m[1] + n[1]) / 2, ex = (-dy / l) * 0.05, ey = (dx / l) * 0.05, out: Pt = [x - ex, y - ey];
+      if (Math.hypot(n[0] - m[0], n[1] - m[1]) > 0.01) each(m, n, level(b, [x + ex, y + ey]), b.polys.some((o) => inside(out, o)) ? level(b, out) : undefined);
+    }
+  });
+  for (const r of own) along(r, (p, q, z) => rim.push(...p, z, ...q, z));
+  if (b.roof.kind === "stepped") for (const l of b.roof.layers) for (const r of l.polys.flat())
+    along(r, (p, q, z, beyond) => { if (z === l.h && beyond !== undefined && beyond < z) steps.push(...p, beyond, z, ...q, beyond, z); });
+  return { rim, steps };
+}
+
 /** Where a building's walls start and stop. */
 export function walls(b: Building, height: Height) {
-  const base = Math.min(...b.polys.flatMap((p) => p[0]).map(([x, y]) => height(x, y))), r = b.roof;
+  const base = Math.min(...b.polys.flatMap((p) => p[0]).map(([x, y]) => height(x, y))), r = b.roof, { rim, steps } = edges(b);
   let from = base - SUNK;
   if (b.low) {
     // Corners the cut added are the mouths of the yard.
     const old = new Set(b.polys.flat(2).map(String));
     const mouths = b.low.flat(2).filter((p) => !old.has(String(p)));
-    from = Math.min(base + b.h - 0.5, Math.max(...mouths.map(([x, y]) => height(x, y)), base) + HEADROOM);
+    const tops = rim.filter((_, i) => i % 3 === 2).sort((p, q) => p - q);
+    from = Math.min(base + tops[tops.length >> 1] - 0.5, Math.max(...mouths.map(([x, y]) => height(x, y)), base) + HEADROOM);
   }
-  // Over a yard the roof must clear the ceiling, or its low folds would hang through it.
+  // Over a yard the roof must clear the ceiling, or its low parts would hang through it.
   const least = b.low ? from - base + 0.2 : -Infinity;
-  /** The top of the wall at a point on the outline. */
+  /** The top of the wall at a point on the outline. Where two heights meet, the lower. */
   const top = ([x, y]: Pt) => {
     if (r.kind === "pitched") return base + r.ridge - ((r.ridge - b.h) / r.half) * Math.abs(-Math.sin(r.a) * (x - r.at[0]) + Math.cos(r.a) * (y - r.at[1]));
-    if (r.kind !== "folded") return base + b.h;
     let near = Infinity, z = b.h;
-    for (let i = 0, q = r.rim; i < q.length; i += 6) {
-      const x0 = q[i], y0 = q[i + 1], dx = q[i + 3] - x0, dy = q[i + 4] - y0;
-      const t = Math.max(0, Math.min(1, ((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy || 1))), d = Math.hypot(x - x0 - t * dx, y - y0 - t * dy), h = q[i + 2] + (q[i + 5] - q[i + 2]) * t;
+    for (let i = 0; i < rim.length; i += 6) {
+      const x0 = rim[i], y0 = rim[i + 1], dx = rim[i + 3] - x0, dy = rim[i + 4] - y0;
+      const t = Math.max(0, Math.min(1, ((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy || 1))), d = Math.hypot(x - x0 - t * dx, y - y0 - t * dy), h = rim[i + 2] + (rim[i + 5] - rim[i + 2]) * t;
       if (d < near - 0.02 || (d < near + 0.02 && h < z)) { near = Math.min(d, near); z = h; }
     }
     return base + Math.max(z, least);
   };
-  return { base, from, least, top };
+  return { base, from, least, top, rim, steps };
 }
 
 function build(s: Sheet, b: Building, height: Height) {
   const look = card(b), wall = new Color(look.wall), roof = new Color(look.roof);
-  const { base, from, least, top: rim } = walls(b, height);
+  const { base, from, least, top, rim, steps } = walls(b, height), r = b.roof;
   if (b.low) {
     for (const p of b.low) s.walls(p, base - SUNK, from, wall);
     for (const p of b.polys) s.cap(p, from, wall, true);
   }
-  const top = base + b.h, r = b.roof;
-  const foot = b.low ? 1 : undefined;
+  const foot = b.low ? 1 : 0.86;
 
-  if (r.kind === "folded") {
-    folded(s, r, base, from, wall, roof, least, foot);
-    for (const p of b.polys) s.corners(p, from, rim);
-    return;
-  }
   if (r.kind === "pitched") {
     const n: Pt = [-Math.sin(r.a), Math.cos(r.a)], c = r.at[0] * n[0] + r.at[1] * n[1];
     const slope = (r.ridge - b.h) / r.half;
@@ -67,43 +88,35 @@ function build(s: Sheet, b: Building, height: Height) {
     for (const p of b.polys) for (const half of split(p, n, c)) { s.walls(half, from, z, wall, foot); s.cap(half, z, roof); }
     return;
   }
-  for (const p of b.polys) { s.walls(p, from, top, wall, foot); s.cap(p, top, roof); }
-  if (r.kind === "stepped") {
-    let z = top;
-    for (const l of r.layers) {
-      for (const p of l.polys) { s.walls(p, z, base + l.h, wall, 0.92); s.cap(p, base + l.h, roof); }
-      z = base + l.h;
-    }
+  const up = (z: number) => base + Math.max(z, least);
+  if (r.kind === "folded") for (let i = 0; i < r.tris.length; i += 9) {
+    const [a, b, c] = [0, 3, 6].map((k) => [r.tris[i + k], r.tris[i + k + 1], up(r.tris[i + k + 2])]);
+    if ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) > 0) s.tri(a, b, c, roof);
+    else s.tri(a, c, b, roof);
+  } else {
+    for (const p of b.polys) s.cap(p, up(b.h), roof);
+    if (r.kind === "stepped") for (const l of r.layers) for (const p of l.polys) s.cap(p, up(l.h), roof);
   }
+  for (let i = 0; i < rim.length; i += 6) panel(s, rim.slice(i, i + 2), rim.slice(i + 3, i + 5), [from, from], [up(rim[i + 2]), up(rim[i + 5])], wall, foot);
+  for (const p of b.polys) s.corners(p, from, top);
+
+  // The walls between two pieces of roof, with ink where one of them turns or stops.
+  const ends = new Map<string, { p: number[]; z: number[]; way: number }[]>();
+  for (let i = 0; i < steps.length; i += 8) {
+    const [x0, y0, f0, t0, x1, y1, f1, t1] = steps.slice(i, i + 8), way = Math.atan2(y1 - y0, x1 - x0);
+    panel(s, [x0, y0], [x1, y1], [up(f0), up(f1)], [up(t0), up(t1)], wall, 0.92);
+    for (const e of [{ p: [x0, y0], z: [up(f0), up(t0)], way }, { p: [x1, y1], z: [up(f1), up(t1)], way }]) { const k = e.p.map((v) => v.toFixed(1)).join(), l = ends.get(k); if (l) l.push(e); else ends.set(k, [e]); }
+  }
+  for (const l of ends.values()) if (l.length < 2 || l.some((e) => Math.abs(Math.sin(e.way - l[0].way)) > 0.35))
+    for (const { p, z } of l) if (z[1] - z[0] > 0.05) s.line([...p, z[0]], [...p, z[1]]);
 }
 
-function folded(s: Sheet, r: Fold, base: number, from: number, wall: Color, roof: Color, least: number, foot = 0.86) {
-  // Draw a crease where two facets meet at an angle. Flat joins stay plain card.
-  const seen = new Map<string, { n: number[]; a: number[]; b: number[] }>();
-  for (let i = 0; i < r.tris.length; i += 9) {
-    const t = [0, 3, 6].map((k) => [r.tris[i + k], r.tris[i + k + 1], base + Math.max(r.tris[i + k + 2], least)]);
-    const [a, b, c] = t;
-    const u = b.map((x, k) => x - a[k]), v = c.map((x, k) => x - a[k]);
-    let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-    const l = Math.hypot(...n);
-    if (l < 1e-4) continue;
-    n = n.map((x) => (n[2] < 0 ? -x : x) / l);
-    if (u[0] * v[1] - u[1] * v[0] > 0) s.tri(a, b, c, roof);
-    else s.tri(a, c, b, roof);
-    for (const [p, q] of [[a, b], [b, c], [c, a]]) {
-      const key = [p.map((x) => x.toFixed(1)).join(), q.map((x) => x.toFixed(1)).join()].sort().join("|");
-      const other = seen.get(key);
-      if (!other) seen.set(key, { n, a: p, b: q });
-      else if (other.n[0] * n[0] + other.n[1] * n[1] + other.n[2] * n[2] < 0.94) s.line(p, q);
-    }
-  }
-  for (let i = 0; i < r.rim.length; i += 6) {
-    const [x0, y0, z0, x1, y1, z1] = r.rim.slice(i, i + 6);
-    const a = [x0, y0, from], b = [x1, y1, from], c = [x1, y1, base + Math.max(z1, least)], d = [x0, y0, base + Math.max(z0, least)];
-    s.tri(a, b, c, wall, [foot, foot, 1]);
-    s.tri(a, c, d, wall, [foot, 1, 1]);
-    s.line(d, c);
-  }
+/** An upright piece of card with a line along its top. It faces right of the way from p to q. */
+function panel(s: Sheet, p: number[], q: number[], foot: number[], top: number[], col: Color, shade: number) {
+  const a = [...p, foot[0]], b = [...q, foot[1]], c = [...q, top[1]], d = [...p, top[0]];
+  if (top[1] - foot[1] > 0.005) s.tri(a, b, c, col, [shade, shade, 1]);
+  if (top[0] - foot[0] > 0.005) s.tri(a, c, d, col, [shade, 1, 1]);
+  s.line(d, c);
 }
 
 /** Glass over the arcades: two shallow slopes on ribs. */
