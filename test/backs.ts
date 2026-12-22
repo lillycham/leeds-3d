@@ -12,7 +12,7 @@ type Look = { eye?: number; slopes?: number[]; ways?: number; far?: number };
  * Card is one-sided, so a back is a hole that you can see through.
  */
 export function backs(objects: Object3D[], spots: Pt[], floor: (x: number, y: number) => number): (how?: Look) => Back[] {
-  const S = 2, cells = new Map<number, Tri[]>(), key = (i: number, j: number) => (i + 2048) * 4096 + j + 2048;
+  const EVEN = 0.002, S = 2, cells = new Map<number, Tri[]>(), key = (i: number, j: number) => (i + 2048) * 4096 + j + 2048;
   for (const object of objects) {
     object.updateMatrixWorld(true);
     object.traverse((o) => {
@@ -45,7 +45,7 @@ export function backs(objects: Object3D[], spots: Pt[], floor: (x: number, y: nu
           const dn = d[0] * t.n[0] + d[1] * t.n[1] + d[2] * t.n[2];
           if (Math.abs(dn) < 1e-9) continue;
           const e = [t.a[0] - o[0], t.a[1] - o[1], t.a[2] - o[2]], s = (e[0] * t.n[0] + e[1] * t.n[1] + e[2] * t.n[2]) / dn;
-          if (s <= 0.01 || s > best + 1e-6 || (dn > 0 && s > best - 1e-6)) continue; // cloth has a face on each side: count the front
+          if (s <= 0.01 || (dn > 0 ? s > best - EVEN : s > best + (back ? EVEN : 0))) continue; // two panels back to back: count the front
           const c = [d[1] * e[2] - d[2] * e[1], d[2] * e[0] - d[0] * e[2], d[0] * e[1] - d[1] * e[0]];
           const f = -(c[0] * t.v[0] + c[1] * t.v[1] + c[2] * t.v[2]) / dn, h = (c[0] * t.u[0] + c[1] * t.u[1] + c[2] * t.u[2]) / dn;
           if (f < 0 || h < 0 || f + h > 1) continue;

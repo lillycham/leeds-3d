@@ -1,18 +1,23 @@
 // Kirkgate Market, the 1904 hall, by Leeming and Leeming.
 // The outline, the four corner domes and the steeple stand where the map and the lidar put them.
 // The Vicar Lane front follows photographs and the listing: 11 bays, gables on 1, 4, 6, 8 and 11.
+// Inside, see hall1904.ts, and halls.ts for the later halls behind.
 // Guessed: the bays and gables of the George Street and Kirkgate sides, chimney places, shopfront detail.
 import { Color, Group, LineSegments, Mesh, type PerspectiveCamera, Vector3 } from "three";
 import type { Font } from "three/addons/loaders/FontLoader.js";
 import type { Height } from "../city/ground.ts";
 import { Sheet } from "../city/mesh.ts";
-import type { Building, Poly, Pt } from "../city/types.ts";
+import { Letters } from "../city/letters.ts";
+import type { Building, City, Poly, Pt } from "../city/types.ts";
 import { fineInk, glass, ink, paper } from "../paper.ts";
+import { inRing } from "../move/walls.ts";
+import { type Plan, hall1904, ISLANDS, ranges, type Way } from "./hall1904.ts";
 import type { Landmark } from "./index.ts";
+import { assign, type Row, type Slot, slots, stalls } from "./stalls.ts";
 import { arch, at, block, disc, drum, face, type Frame, glaze, grow, oblong, outline, type P2, run, sides, skin, turned, wall } from "./kit.ts";
 
 type Wall = Frame & { w: number };
-type Bay = "gable" | "dormer" | "tower" | "entry" | "splay" | "cant";
+type Bay = "gable" | "dormer" | "tower" | "entry" | "splay" | "cant" | "way";
 
 const TOWER = 4.4;
 /** Floors, in metres above the pavement on Vicar Lane. */
@@ -28,12 +33,20 @@ const col = {
   signs: ["#8593a1", "#9d8377", "#8a9783", "#8f8879", "#a08f6e"].map((c) => new Color(c)),
 };
 
-const m = { card: new Sheet(), ink: new Sheet(), fine: new Sheet(), glass: new Sheet() };
+const m = { card: new Sheet(), ink: new Sheet(), near: new Sheet(), fine: new Sheet(), glass: new Sheet() };
 let base = 0;
+/** The sign boards of the shops that face the street. */
+let boards: Slot[] = [];
+const STREET: Row = { box: [0, 0, 0, 0], open: [], unit: 0, style: "old" };
 
-export function market(_: Building, height: Height, roman: Font): Landmark {
+/** How deep the street fronts are, and how far across the corner each giant arch stands. */
+const DEEP = 11.6, CUT = 4.4;
+/** The ranges on Kirkgate are shallower. */
+const SHALLOW = 8.1;
+
+export function market(hall: Building, height: Height, roman: Font, city: City): Landmark {
   for (const k of Object.keys(m) as (keyof typeof m)[]) m[k] = new Sheet();
-  base = height(69, -18);
+  base = height(69, -18); boards = [];
 
   const nw = corner(N_END, wall(NE, N_END, base), 2.4, W_TOP, wall(W_TOP, W_END, base), 2.9, 6.1, 0);
   const sw = corner(W_END, wall(W_TOP, W_END, base), 3.3, S_TOP, wall(S_TOP, S_BEND, base), 2.9, 6.2, 0.5);
@@ -41,8 +54,8 @@ export function market(_: Building, height: Height, roman: Font): Landmark {
 
   front(NE, N_END, ["dormer", "gable", "dormer", "dormer", "gable"], false, true);
   front(W_TOP, W_END, ["gable", "dormer", "dormer", "gable", "dormer", "entry", "dormer", "gable", "dormer", "dormer", "gable"], true, true);
-  front(S_TOP, S_BEND, ["gable", "dormer", "gable"], true, false);
-  front(S_BEND, SE, ["dormer", "dormer"], false, false);
+  front(S_TOP, S_BEND, ["gable", "dormer", "gable"], true, false, SHALLOW);
+  front(S_BEND, SE, ["dormer", "way"], false, false, SHALLOW);
   for (const c of [nw, sw]) c.build(roman);
   sign(wall(W_TOP, W_END, base), roman);
 
@@ -75,32 +88,72 @@ export function market(_: Building, height: Height, roman: Font): Landmark {
     for (let k = 0; k < n; k++) { const s = ((k + 0.5) / n - 0.5) * f.w; block(m.card, f, oblong(s - 0.12, Z.cornice + 0.22, s + 0.12, Z.cornice + 0.42), 0.1, 0.5, col.carved); }
   }
   for (let i = street - 1; i < outer.length; i++) {
+    if (i === street) continue; // the wall towards the older halls has arches in it: see rear()
     const f = wall(outer[i], outer[(i + 1) % outer.length], base);
     face(m.card, f, oblong(-f.w / 2, -3, f.w / 2, Z.hall), [], 0, col.stone);
   }
 
-  hall(outer);
+  // The corner by George Street has no angled sides, so its outline is shorter.
+  const before = (l: Pt[]) => l.slice(0, l.length / 2), after = (l: Pt[]) => l.slice(l.length / 2);
+  const plan = room(nw.centre, sw.centre);
+  m.card.cap([outer, plan.ring], base + Z.hall, col.flat);
+  lantern();
+  const clocks = hall1904(m, plan, base, height), letters = new Letters(roman), known = city.shops.filter((s) => s.stall && inRing(...s.at, hall.polys[0][0]));
+  // Shops in the walls of the hall, the stalls on the floor, and the shops on the street all draw from one list of names.
+  const inWall = walls(plan), floor = slots(ISLANDS, (a, b) => [a, b]);
+  assign([...floor, ...inWall.flatMap((w) => w.slots), ...boards], known);
+  const stands = stalls(m, floor, (a, b) => [a, b], height, letters);
+  for (const w of inWall) stalls(m, w.slots, w.plan, height, letters);
+  for (const b of boards) if (b.shop) letters.write(m.near, b.f, b.shop.name, b.f.w - 0.3, 0.42, (4.42 + Z.shop - 0.28) / 2, 0.05, col.sash);
   DOMES.forEach(dome);
   steeple();
 
   const body = new Mesh(m.card.mesh(), paper);
   body.castShadow = body.receiveShadow = true;
-  const detail = new LineSegments(m.fine.edges(), fineInk);
-  const group = new Group().add(body, new Mesh(m.glass.mesh(), glass), new LineSegments(m.ink.edges(), ink), detail);
-  const near = [W_TOP, [72.4, -18], W_END, [92, -71], [98, 25]].map(([x, y]) => new Vector3(x, base + 9, -y));
+  const detail = new Group().add(new LineSegments(m.fine.edges(), fineInk), new Mesh(m.near.mesh(), paper));
+  const group = new Group().add(body, ...clocks.map((c) => c.group), new Mesh(m.glass.mesh(), glass), new LineSegments(m.ink.edges(), ink), detail);
+  const near = [W_TOP, [72.4, -18], W_END, [92, -71], [98, 25], [99, -21], [99, 5], [99, -48]].map(([x, y]) => new Vector3(x, base + 9, -y));
   return {
-    group, floors: [], solids: [[outer], ...nw.shops, ...sw.shops] as Poly[],
-    update(camera: PerspectiveCamera) {
+    group, ways: plan.ways, stands: [...floor, ...inWall.flatMap((w) => w.slots), ...boards], floors: [], rooms: [{ name: "1904 Hall", poly: plan.ring }],
+    solids: [...ranges({ n: [NE, N_END, ...before(nw.line)], w1: [...after(nw.line), W_TOP], w2: [W_END, ...before(sw.line)], s: [...after(sw.line), S_TOP, S_BEND], s2: [SE, [113.82, -66.65]] }, plan.ring, plan.ways), ...nw.shops, ...sw.shops, ...stands] as Poly[],
+    update(camera: PerspectiveCamera, now: Date) {
+      for (const c of clocks) c.set(now);
       const reach = 70 / Math.tan((camera.fov * Math.PI) / 360);
       detail.visible = near.some((p) => camera.position.distanceTo(p) < reach);
     },
   };
 }
 
+/** The room behind the fronts, and the ways into it. */
+function room(nw: Frame, sw: Frame): Plan {
+  type Line = { o: Pt; t: Pt };
+  const inset = (a: Pt, b: Pt, deep = DEEP): Line => { const f = wall(a, b, base); return { o: at(f, 0, 0, -deep).slice(0, 2) as Pt, t: f.t }; };
+  const cross = (p: Line, q: Line): Pt => { const k = ((q.o[0] - p.o[0]) * q.t[1] - (q.o[1] - p.o[1]) * q.t[0]) / (p.t[0] * q.t[1] - p.t[1] * q.t[0]); return [p.o[0] + p.t[0] * k, p.o[1] + p.t[1] * k]; };
+  const n = inset(NE, N_END), w = inset(W_TOP, W_END), s1 = inset(S_TOP, S_BEND, SHALLOW), s2 = inset(S_BEND, SE, SHALLOW), back = wall([113.76, -68], [117.46, 14.9], base);
+  const e: Line = { o: at(back, 0, 0, -0.6).slice(0, 2) as Pt, t: back.t };
+  // A giant arch cuts off each corner by the street.
+  const across = (c: Frame, a: Line, b: Line) => { const p = cross(a, b), deep = (c.o[0] - p[0]) * c.n[0] + (c.o[1] - p[1]) * c.n[1] + CUT, l: Line = { o: at(c, 0, 0, -deep).slice(0, 2) as Pt, t: c.t }; return { deep, a: cross(l, a), b: cross(l, b) }; };
+  const p = across(nw, n, w), q = across(sw, w, s1), front = wall(W_TOP, W_END, base), end = wall(S_BEND, SE, base);
+  const ways: Way[] = [{ f: nw, half: 1.9, deep: p.deep }, { f: front, half: 1.9, deep: DEEP }, { f: sw, half: 1.9, deep: q.deep }, { f: { ...end, o: at(end, end.w / 4, 0).slice(0, 2) as Pt }, half: 1.9, deep: SHALLOW }];
+  return { ring: [cross(e, n), p.a, p.b, q.a, q.b, cross(s1, s2), cross(s2, e)], ways, back: { f: back, arches: AISLES.map((b) => b + 5.22) } };
+}
+/** Where the aisles between the older shops meet the back wall, along it. */
+export const AISLES = [-43.6, -29.4, -13.7, 2.2, 17];
+
+/** Rows of shops set into the walls of the hall, under the balcony. */
+function walls({ ring, ways }: Plan) {
+  return [0, 2, 4, 5].flatMap((i) => {
+    const f = wall(ring[i + 1], ring[i], base), plan = (a: number, b: number) => at(f, a, 0, -b).slice(0, 2) as Pt, h = f.w / 2 - 0.1;
+    const gaps = ways.map((v) => { const p = at(v.f, 0, 0, -v.deep); return { s: (p[0] - f.o[0]) * f.t[0] + (p[1] - f.o[1]) * f.t[1], off: (p[0] - f.o[0]) * f.n[0] + (p[1] - f.o[1]) * f.n[1] }; }).filter((g) => Math.abs(g.off) < 0.3 && Math.abs(g.s) < h).map((g) => g.s);
+    const ends = [-h, ...gaps.flatMap((s) => [s - 2.25, s + 2.25]), h];
+    return Array.from({ length: ends.length / 2 }, (_, k) => [ends[k * 2], ends[k * 2 + 1]]).filter(([a, b]) => b - a > 1.5).map(([a, b]) => ({ plan, slots: slots([{ box: [a, 0, b, 3], open: ["s"], unit: 4.3, style: "old", flush: true }], plan) }));
+  });
+}
+
 // --- Fronts ------------------------------------------------------------------
 
 /** A run of equal bays, with a turret bay at either end, and the range of rooms behind it. */
-function front(a: Pt, b: Pt, bays: Bay[], towerFirst: boolean, towerLast: boolean) {
+function front(a: Pt, b: Pt, bays: Bay[], towerFirst: boolean, towerLast: boolean, deep = DEEP) {
   const f = wall(a, b, base), from = towerFirst ? TOWER : 0, len = f.w - from - (towerLast ? TOWER : 0), w = len / bays.length;
   const part = (s0: number, s1: number): Wall => wall(at(f, s0 - f.w / 2, 0).slice(0, 2) as Pt, at(f, s1 - f.w / 2, 0).slice(0, 2) as Pt, base);
   if (towerFirst) { const t = part(0, TOWER); storeys(t, "tower", 1); turret(t); }
@@ -114,7 +167,7 @@ function front(a: Pt, b: Pt, bays: Bay[], towerFirst: boolean, towerLast: boolea
   // Rooms behind: a steep slate slope on the street side, then a flat lead roof.
   const s0 = from - f.w / 2, s1 = s0 + len;
   // Kept clear of the turrets, whose side windows look out past it.
-  run(m.card, f, -f.w / 2 + (towerFirst ? 1 : 0), f.w / 2 - (towerLast ? 1 : 0), [[-1.1, Z.hall - 1], [-1.1, Z.eaves + 0.05], [-11.5, Z.eaves + 0.05], [-11.5, Z.hall - 1]], col.flat);
+  run(m.card, f, -f.w / 2 + (towerFirst ? 1 : 0), f.w / 2 - (towerLast ? 1 : 0), [[-1.1, Z.hall - 1], [-1.1, Z.eaves + 0.05], [0.1 - deep, Z.eaves + 0.05], [0.1 - deep, Z.hall - 1]], col.flat);
   run(m.card, f, s0, s1, [[-0.5, Z.eaves + 0.06], [-3.9, 21.9], [-4.3, 21.9], [-6.2, Z.eaves + 0.06]], col.slate, m.ink);
   for (let s = s0 + 0.4; s < s1; s += 0.45) { m.fine.line(at(f, s, 21.9, -4.1), at(f, s, 22.35, -4.1)); m.fine.line(at(f, s - 0.2, 22.1, -4.1), at(f, s + 0.2, 22.1, -4.1)); }
 }
@@ -122,20 +175,21 @@ function front(a: Pt, b: Pt, bays: Bay[], towerFirst: boolean, towerLast: boolea
 /** Everything from the pavement to the main cornice, one bay wide. */
 function storeys(f: Wall, kind: Bay, i: number) {
   const w = f.w / 2, one = kind === "tower" || kind === "cant", door = kind === "entry" || kind === "splay";
+  if (kind === "way") gateway(f);
   const wide = Math.min(2, w - 0.55);
 
   if (door) {
     const hole = arch(0, wide, 0, 6.9, 14);
     face(m.card, f, oblong(-w, -2, w, Z.frieze), [hole.map(([s, z]): P2 => [s, Math.max(z, -1.9)])], 0, col.stone);
     sides(m.card, f, hole, -0.9, 0, col.trim, true);
-    face(m.card, f, hole, [], -0.9, col.dark);
+    // Open below the bar, glazed above it. The passage starts behind: see passage() in hall1904.ts.
+    face(m.card, f, arch(0, wide, 3.75, 6.9, 14), [], -0.9, col.dark);
+    for (const sg of [-1, 1]) face(m.card, f, oblong(Math.min(sg * wide, sg * 1.9), -1.9, Math.max(sg * wide, sg * 1.9), 3.75), [], -0.9, col.trim);
     outline(m.ink, f, hole, 0.01);
     outline(m.ink, f, arch(0, wide + 0.35, 6.9, 6.9, 14).slice(2), 0.01, false);
-    face(m.card, f, oblong(-wide, 3.5, wide, 3.75), [], -0.6, col.sash);
-    for (const s of [-0.5, 0, 0.5]) outline(m.ink, f, [[s * wide, 0], [s * wide, 3.5]], -0.88, false);
-    face(m.card, f, oblong(-wide + 0.1, 0.15, wide - 0.1, 3.3), [], -0.89, col.pane);
+    block(m.card, f, oblong(-wide, 3.5, wide, 3.75), -0.85, -0.6, col.sash, true);
   } else {
-    shopfront(f, i);
+    if (kind !== "way") shopfront(f, i);
     if (kind === "gable") {
       const r = Math.min(1.95, w - 0.6), hole = arch(0, r, 6.15, 7.35, 14);
       face(m.card, f, oblong(-w, Z.shop - 0.3, w, Z.frieze), [hole], 0, col.stone);
@@ -210,6 +264,19 @@ function shopfront(f: Wall, i: number) {
   const board = oblong(a, 4.42, b, Z.shop - 0.28);
   block(m.card, f, board, -0.45, 0.04, col.signs[(i * 3 + Math.round(f.o[1])) % 5 < 0 ? 0 : (i * 3 + Math.abs(Math.round(f.o[1]))) % 5]);
   outline(m.ink, f, board, 0.045);
+  const mid: Frame = { ...f, o: at(f, (a + b) / 2, 0).slice(0, 2) as Pt };
+  if (b - a > 1.6) boards.push({ row: STREET, turn: [false, false], f: { ...mid, w: b - a }, at: at(mid, 0, 0, -2.4).slice(0, 2) as Pt });
+}
+
+/** A bay of the Kirkgate end with a plain way in, where the other bays have a shop. */
+function gateway(f: Wall) {
+  const w = f.w / 2, hole = oblong(-1.9, -1.9, 1.9, 3.75);
+  face(m.card, f, oblong(-w, -2, w, Z.shop - 0.2), [hole], 0, col.stone);
+  sides(m.card, f, hole, -0.9, 0, col.granite, true);
+  outline(m.ink, f, hole, 0.01);
+  for (const sg of [-1, 1]) block(m.card, f, oblong(Math.min(sg * 1.95, sg * 2.5), -2, Math.max(sg * 1.95, sg * 2.5), 4.1), 0, 0.12, col.granite);
+  block(m.card, f, oblong(-2.7, 4.1, 2.7, 4.75), 0, 0.2, col.trim);
+  outline(m.ink, f, oblong(-2.7, 4.1, 2.7, 4.75), 0.205);
 }
 
 function pilaster(f: Frame, s: number, z0: number, z1: number, half = 0.14) {
@@ -338,7 +405,7 @@ function turret(f: Wall) {
 /** The big lead domes, one behind each corner. */
 function dome(c: Pt) {
   const z = base + Z.eaves, twist = Math.PI / 8;
-  turned(m.card, c, base, [[4.5, Z.hall], [4.5, Z.eaves]], col.stone, 8);
+  turned(m.card, c, base, [[4.5, 11.2], [4.5, Z.eaves]], col.stone, 8); // from just above the glass of the hall
   turned(m.card, c, z, [[5.5, 0], [4.75, 1.5], [4.75, 1.9]], col.slate, 8, m.ink, [0, 1], true, twist);
   const R = 4.6, ring = Array.from({ length: 8 }, (_, i): Pt => [c[0] + R * Math.cos((i * Math.PI) / 4 + twist), c[1] + R * Math.sin((i * Math.PI) / 4 + twist)]);
   ring.forEach((p, i) => {
@@ -374,16 +441,9 @@ function steeple() {
   finial(p, z + y + 2.4, 1.9, 0.2);
 }
 
-/** The iron and glass hall behind the fronts: aisles, a raised nave, and an octagon in the middle. */
-function hall(outer: Pt[]) {
-  m.card.cap([outer], base + Z.hall, col.flat);
-  const f = wall([99, 13], [99, -61], base), s = f.w / 2, C = -3;
-  run(m.card, f, -s, s, [[6.5, Z.hall], [6.5, 11.8], [-6.5, 11.8], [-6.5, Z.hall]], col.sash, m.ink);
-  for (let k = -s + 1; k < s; k += 1.2) for (const d of [6.52, -6.52]) m.fine.line(at(f, k, Z.hall + 0.4, d), at(f, k, 11.6, d));
-  run(m.glass, f, -s, s, [[7, 11.8], [0, 15.6], [-7, 11.8]], col.white, m.ink);
-  for (let k = -s + 2.4; k < s; k += 2.4) for (const d of [7, -7]) m.ink.line(at(f, k, 11.82, d), at(f, k, 15.62, 0));
-  const c: Pt = at(f, C, 0).slice(0, 2) as Pt;
-  turned(m.card, c, base + 11.5, [[7.6, 0], [7.6, 3]], col.sash, 8, m.ink, [0, 1]);
+/** The lantern of the octagon, from outside. The rest of the glass roof is in hall1904.ts. */
+function lantern() {
+  const c: Pt = [99, -21];
   turned(m.glass, c, base + 14.5, [[8, 0], [2.6, 4]], col.white, 8, m.ink, [0, 1], true);
   turned(m.card, c, base + 18.5, [[2.4, 0], [2.4, 1.1], [2.8, 1.15], [0.1, 2.5]], col.lead, 8, m.ink, [1, 2], true);
 }

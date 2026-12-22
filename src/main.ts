@@ -74,7 +74,7 @@ function ask() {
       if (Math.abs(n - camera.near) > camera.near * 0.05) near(n);
     }
     else if (walker.step(now)) ask();
-    if (walker.mode === "walking") place.textContent = walker.street;
+    if (walker.mode === "walking") place.textContent = rooms.find((r) => inRing(camera.position.x, -camera.position.z, r.poly))?.name ?? walker.street;
     const time = new Date();
     let moving = false;
     street.update(camera, time);
@@ -88,6 +88,7 @@ controls.addEventListener("change", ask);
 const go = document.querySelector<HTMLButtonElement>("#go")!;
 const place = document.querySelector<HTMLElement>("#place")!;
 const walker = new Walker(camera, canvas, city, new Walls(city, special.flatMap((l) => l.solids), [cuts[0], cuts[1], cuts[5]].flat()), standing, ask);
+const rooms = special.flatMap((l) => l.rooms ?? []);
 const home = { pos: new Vector3(), target: new Vector3() };
 
 function down(x: number, y: number) {

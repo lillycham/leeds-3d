@@ -19,5 +19,5 @@ export function model() {
   const plots = new Plots(city, height, FLOORED);
   const street = fronts(plots, height, cover([1, 6, 10, 14].map((up, i) => ({ up, lines: cuts[i + 1] }))), roman);
   const walls = new Walls(city, made.flatMap((l) => l.solids), [cuts[0], cuts[1], cuts[5]].flat());
-  return { city, height, made, models, standing, plots, street: street.group, plain: buildings(city, height), walls };
+  return { city, height, made, models, standing, plots, stands: made.flatMap((l) => l.stands ?? []), street: street.group, plain: buildings(city, height), walls };
 }

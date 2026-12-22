@@ -73,6 +73,22 @@ export function diamond(m: Sheet, f: Frame, c: [P2, P2, P2, P2], d: number, col:
   for (let i = 0; i < 4; i++) m.tri(at(f, ...c[i], 0.004), at(f, ...c[(i + 1) % 4], 0.004), mid, col);
 }
 
+/** The part of an outline that lies inside an upright oblong. */
+export function clip(poly: Pt[], x0: number, y0: number, x1: number, y1: number): Pt[] {
+  let out = poly;
+  for (const [k, sg, c] of [[0, 1, x0], [0, -1, x1], [1, 1, y0], [1, -1, y1]] as const) {
+    const side = (p: Pt) => sg * (p[k] - c);
+    out = out.flatMap((p, i) => {
+      const q = out[(i + 1) % out.length], s = side(p), t = side(q), keep: Pt[] = s >= 0 ? [p] : [];
+      if (s > 0 !== t > 0 && Math.abs(s - t) > 1e-9) keep.push([p[0] + ((q[0] - p[0]) * s) / (s - t), p[1] + ((q[1] - p[1]) * s) / (s - t)]);
+      return keep;
+    });
+  }
+  // Drop repeats and slivers.
+  out = out.filter((p, i) => { const q = out[(i + 1) % out.length]; return Math.hypot(p[0] - q[0], p[1] - q[1]) > 1e-3; });
+  return Math.abs(out.reduce((s, p, i) => { const q = out[(i + 1) % out.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0)) > 0.02 ? out : [];
+}
+
 export type Ring = { pts: Pt[]; z: number };
 
 /** Skins a stack of matching rings, bottom to top on the outside. Draws ink along those listed. */

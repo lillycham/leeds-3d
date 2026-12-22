@@ -1,11 +1,14 @@
 import type { Group, PerspectiveCamera } from "three";
 import type { Font } from "three/addons/loaders/FontLoader.js";
 import type { Height } from "../city/ground.ts";
-import type { Building, City, Poly } from "../city/types.ts";
+import type { Building, City, Poly, Pt } from "../city/types.ts";
 import { central } from "./central.ts";
+import type { Way } from "./hall1904.ts";
+import type { Slot } from "./stalls.ts";
 import { church } from "./church.ts";
 import { cornExchange } from "./corn.ts";
 import { johnLewis, victoriaGate } from "./gate.ts";
+import { BACK, halls } from "./halls.ts";
 import { market } from "./market.ts";
 import { ARCADES as GLAZED, quarter } from "./quarter.ts";
 import { queens } from "./queens.ts";
@@ -14,6 +17,12 @@ import { trinity } from "./trinity.ts";
 
 export type Landmark = {
   group: Group;
+  /** Named rooms, for the label while walking. */
+  rooms?: { name: string; poly: Pt[] }[];
+  /** Market stalls and the shop that each one was given. */
+  stands?: Slot[];
+  /** Doors that lead in from the street. */
+  ways?: Way[];
   /** What stops a walker. */
   solids: Poly[];
   /** Raised places a walker can stand. */
@@ -25,7 +34,7 @@ export type Landmark = {
 /** Arcades with a floor of their own, which a painted name would spoil. */
 export const FLOORED = [...GLAZED, "Thornton's Arcade", "Queens Arcade", "Central Arcade"];
 
-const MODELS: Record<string, (b: Building, height: Height, roman: Font) => Landmark> = {
+const MODELS: Record<string, (b: Building, height: Height, roman: Font, city: City) => Landmark> = {
   "Corn Exchange": cornExchange,
   "1904 Hall": market,
   "Holy Trinity Church": church,
@@ -38,10 +47,12 @@ export function landmarks(city: City, height: Height, roman: Font): Landmark[] {
   const made: Landmark[] = [];
   city.buildings = city.buildings.filter((b) => {
     const model = MODELS[b.name ?? ""];
-    if (model) made.push(model(b, height, roman));
+    if (model) made.push(model(b, height, roman, city));
     return !model;
   });
-  made.push(quarter(city, height, roman), thornton(city, height, roman), queens(height, roman), central(height, roman), trinity(height));
+  const back = city.buildings.filter((b) => BACK.includes(b.name ?? ""));
+  city.buildings = city.buildings.filter((b) => !back.includes(b));
+  made.push(halls(back, city, height, roman), quarter(city, height, roman), thornton(city, height, roman), queens(height, roman), central(height, roman), trinity(height));
   city.arcades = city.arcades.filter((a) => !FLOORED.includes(a.name));
   return made;
 }
