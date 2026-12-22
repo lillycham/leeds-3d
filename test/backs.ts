@@ -4,14 +4,14 @@ import type { Pt } from "../src/city/types.ts";
 type Tri = { a: number[]; u: number[]; v: number[]; n: number[]; seen: number };
 export type Back = { from: number[]; at: number[]; times: number };
 
-type Look = { eye?: number; slopes?: number[]; ways?: number; far?: number };
+type Look = { spots?: Pt[]; floor?: (x: number, y: number) => number;  eye?: number; slopes?: number[]; ways?: number; far?: number };
 
 /**
  * Files the model by place, and returns a check that can be run from any height.
  * It stands at each spot, looks all the way round, and finds places where the nearest face shows its back.
  * Card is one-sided, so a back is a hole that you can see through.
  */
-export function backs(objects: Object3D[], spots: Pt[], floor: (x: number, y: number) => number): (how?: Look) => Back[] {
+export function backs(objects: Object3D[], usual: Pt[], street: (x: number, y: number) => number): (how?: Look) => Back[] {
   const EVEN = 0.002, S = 2, cells = new Map<number, Tri[]>(), key = (i: number, j: number) => (i + 2048) * 4096 + j + 2048;
   for (const object of objects) {
     object.updateMatrixWorld(true);
@@ -28,7 +28,7 @@ export function backs(objects: Object3D[], spots: Pt[], floor: (x: number, y: nu
     });
   }
   let ray = 0;
-  return ({ eye = 1.65, slopes = [0, 0.35], ways = 24, far = 45 } = {}) => {
+  return ({ spots = usual, floor = street, eye = 1.65, slopes = [0, 0.35], ways = 24, far = 45 } = {}) => {
     const found = new Map<string, Back>();
     for (const [x, y] of spots) for (const slope of slopes) for (let w = 0; w < ways; w++) {
       const a = ((w + 0.37) / ways) * 2 * Math.PI, d = [Math.cos(a), Math.sin(a), slope], o = [x, y, floor(x, y) + eye];

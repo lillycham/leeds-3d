@@ -10,25 +10,39 @@ import { slice } from "../src/move/slice.ts";
 import { inRing, Walls } from "../src/move/walls.ts";
 import { model } from "./model.ts";
 
-test("a walker can go up the steps and stand inside both Corn Exchange porches, but not through the wall", () => {
-  const city: City = JSON.parse(readFileSync("public/city.json", "utf8"));
-  const before = city.buildings.length, height = groundHeight(city);
-  const corn = landmarks(city, height, new Font(JSON.parse(readFileSync("public/letters.json", "utf8")).roman)).find((l) => l.floors.length)!;
-  assert.equal(city.buildings.length, before - 8);
-  const standing = (x: number, y: number) => corn.floors.reduce((z, f) => (f.z > z && inRing(x, y, f.poly[0]) ? f.z : z), height(x, y));
-  const w = new Walls(city, corn.solids, slice([corn.group], standing).flat()), centre: Pt = [70.99, -163.18];
-  const inPorch = ([x, y]: Pt) => corn.floors.filter((f) => inRing(x, y, f.poly[0])).length === 3;
-  const reached = [180, 97].map((bearing) => {
-    // Try a fan of straight walks in towards the middle.
-    for (let d = -12; d <= 12; d += 0.5) {
-      const a = ((bearing + d) * Math.PI) / 180, from = w.spot([centre[0] + 36 * Math.cos(a), centre[1] + 36 * Math.sin(a)], 0.35)!;
-      const end = w.walk(from, (centre[0] - from[0]) * 0.95, (centre[1] - from[1]) * 0.95, 0.35);
-      assert.ok(!inRing(...end, corn.solids[0][0]), "walked through the wall");
-      if (inPorch(end)) return true;
+test("the Corn Exchange can be walked on all three floors", () => {
+  const { walls: w, levels } = model(), T = -0.505, hall = (u: number, v: number): Pt => [70.99 + u * Math.cos(T) - v * Math.sin(T), -163.18 + u * Math.sin(T) + v * Math.cos(T)];
+  const walk = (name: string, first: Pt, z: number, ...rest: [Pt, number?][]) => {
+    let at = first, h = levels.at(...at, z);
+    assert.ok(w.free(...at, 0.35, h), `${name}: no room at the start`);
+    for (const [to, floor] of rest) {
+      at = w.walk(at, to[0] - at[0], to[1] - at[1], 0.35, h); h = w.z;
+      assert.ok(Math.hypot(at[0] - to[0], at[1] - to[1]) < 0.9, `${name}: stopped at ${at.map((v) => v.toFixed(1))}, ${h.toFixed(1)} up, on the way to ${to.map((v) => v.toFixed(1))}`);
+      if (floor !== undefined) assert.ok(Math.abs(h - floor) < 0.1, `${name}: ${h.toFixed(2)} up, not ${floor.toFixed(2)}`);
     }
-    return false;
-  });
-  assert.deepEqual(reached, [true, true]);
+    return { at, h };
+  };
+  const F = levels.at(...hall(-14, 5)), UP = F + 4.75, LOW = F - 3.35;
+  // Down the stair, round under the market floor, and up the other flight.
+  walk("down and back", hall(3.2, -7.25), F, [hall(3.2, -5.6), F], [hall(3.2, -3.75), F], [hall(9.9, -3.75), LOW], [hall(9.9, 3), LOW], [hall(14.5, 3), LOW], [hall(9.9, 0.2), LOW], [hall(3, 0), LOW], [hall(-4, -0.5), LOW], [hall(-4, -3.75), LOW], [hall(3.2, -3.75), F]);
+  // Up to the balcony, a good way round it, and down on the far side.
+  walk("up and round", hall(1.5, 8.9), F, [hall(11.6, 8.9), UP], [hall(13.6, 8), UP], [hall(16.2, 4.4), UP], [hall(17.3, 0), UP], [hall(16.2, -4.4), UP], [hall(13.6, -8), UP], [hall(11.6, -8.9), UP], [hall(1.5, -8.9), F]);
+  // The railings hold: nobody walks off the balcony or into the opening.
+  assert.ok(Math.abs(w.z - F) < 0.1);
+  let at = w.walk(hall(17.3, 0), hall(0, 0)[0] - hall(17.3, 0)[0], hall(0, 0)[1] - hall(17.3, 0)[1], 0.35, UP);
+  assert.ok(Math.abs(w.z - UP) < 0.1, "walked off the balcony");
+  at = w.walk(hall(-14, 5), hall(3, 0)[0] - hall(-14, 5)[0], hall(3, 0)[1] - hall(-14, 5)[1], 0.35, F);
+  assert.ok(at && Math.abs(w.z - F) < 0.1, "fell into the opening");
+});
+
+test("all three street doors of the Corn Exchange lead to the market floor", () => {
+  const { walls: w, levels, made } = model(), T = -0.505, F = levels.at(70.99 - 14 * Math.cos(T), -163.18 - 14 * Math.sin(T));
+  for (const d of made.find((l) => l.pits?.length)!.ways!) {
+    let at: Pt = [d.f.o[0] + d.f.n[0] * 8, d.f.o[1] + d.f.n[1] * 8], h = levels.at(...at);
+    const to: Pt = [d.f.o[0] - d.f.n[0] * (d.deep + 1), d.f.o[1] - d.f.n[1] * (d.deep + 1)];
+    at = w.walk(at, to[0] - at[0], to[1] - at[1], 0.35, h); h = w.z;
+    assert.ok(Math.hypot(at[0] - to[0], at[1] - to[1]) < 1 && Math.abs(h - F) < 0.1, `stopped at ${at.map((v) => v.toFixed(1))} on the way to ${to.map((v) => v.toFixed(1))}`);
+  }
 });
 
 test("the market can be walked through, from every door", () => {

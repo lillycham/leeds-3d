@@ -1,6 +1,8 @@
 import type { City, Poly, Pt } from "../city/types.ts";
+import type { Levels } from "./levels.ts";
+import type { Cut } from "./slice.ts";
 
-type Seg = [ax: number, ay: number, bx: number, by: number];
+type Seg = [ax: number, ay: number, bx: number, by: number, floor?: number];
 const CELL = 4;
 const key = (i: number, j: number) => i * 4096 + j;
 
@@ -17,13 +19,22 @@ function nearest([ax, ay, bx, by]: Seg, x: number, y: number): Pt {
   return [ax + t * dx, ay + t * dy];
 }
 
-/** What a walker can and cannot pass through, at ground level. */
+/** The furthest that a walker drops in one step. Past this, an edge stops them like a wall. */
+const DROP = 0.8;
+/** A wall belongs to the floor underfoot if their heights are this close. It is less than knee height, so a stair does not block itself. */
+const NEAR = 0.35;
+
+/** What a walker can and cannot pass through, on every floor. */
 export class Walls {
   private segs = new Map<number, Seg[]>();
   private solids: { poly: Poly; box: [number, number, number, number] }[] = [];
   private board: City["board"];
+  private levels?: Levels;
+  /** The height that the last walk() ended at. */
+  z = 0;
 
-  constructor(city: City, extra: Poly[] = [], lines: [Pt, Pt][] = []) {
+  constructor(city: City, extra: Poly[] = [], lines: Cut[] = [], levels?: Levels) {
+    this.levels = levels;
     this.board = city.board;
     const trunks = city.trees.map(([x, y]): Poly => [[[x - 0.2, y - 0.2], [x + 0.2, y - 0.2], [x + 0.2, y + 0.2], [x - 0.2, y + 0.2]]]);
     for (const poly of [...city.buildings.flatMap((b) => b.low ?? b.polys), ...trunks, ...extra]) {
@@ -31,7 +42,7 @@ export class Walls {
       this.solids.push({ poly, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] });
       for (const r of poly) r.forEach((p, i) => this.add([...p, ...r[(i + 1) % r.length]]));
     }
-    for (const [a, b] of lines) this.add([...a, ...b]);
+    for (const [a, b, floor] of lines) this.add([...a, ...b, floor]);
   }
 
   private add(s: Seg) {
@@ -44,16 +55,16 @@ export class Walls {
     }
   }
 
-  private *near(x: number, y: number) {
+  private *near(x: number, y: number, z: number) {
     const i = Math.floor(x / CELL), j = Math.floor(y / CELL);
-    for (let p = -1; p <= 1; p++) for (let q = -1; q <= 1; q++) yield* this.segs.get(key(i + p, j + q)) ?? [];
+    for (let p = -1; p <= 1; p++) for (let q = -1; q <= 1; q++) for (const s of this.segs.get(key(i + p, j + q)) ?? []) if (s[4] === undefined || Math.abs(s[4] - z) < NEAR) yield s;
   }
 
   /** True if a walker of radius r fits at this spot. */
-  free(x: number, y: number, r: number) {
+  free(x: number, y: number, r: number, z = this.levels?.at(x, y) ?? 0) {
     const [x0, y0, x1, y1] = this.board;
     if (x < x0 + r || x > x1 - r || y < y0 + r || y > y1 - r) return false;
-    for (const s of this.near(x, y)) {
+    for (const s of this.near(x, y, z)) {
       const [px, py] = nearest(s, x, y);
       if (Math.hypot(x - px, y - py) < r) return false;
     }
@@ -62,18 +73,20 @@ export class Walls {
   }
 
   /** Walks from a spot by (dx, dy), sliding along anything in the way. */
-  walk([x, y]: Pt, dx: number, dy: number, r: number): Pt {
+  walk([x, y]: Pt, dx: number, dy: number, r: number, z = this.levels?.at(x, y) ?? 0): Pt {
     const n = Math.max(1, Math.ceil(Math.hypot(dx, dy) / (r * 0.5))); // short steps cannot jump a wall
     for (let k = 0; k < n; k++) {
       let nx = x + dx / n, ny = y + dy / n;
       for (let pass = 0; pass < 3; pass++)
-        for (const s of this.near(nx, ny)) {
+        for (const s of this.near(nx, ny, z)) {
           const [px, py] = nearest(s, nx, ny), d = Math.hypot(nx - px, ny - py);
           if (d < r && d > 1e-9) { nx = px + ((nx - px) / d) * r; ny = py + ((ny - py) / d) * r; }
         }
-      if (!this.free(nx, ny, r * 0.98)) break; // wedged in a corner
-      x = nx; y = ny;
+      const next = this.levels?.at(nx, ny, z) ?? 0;
+      if (next < z - DROP || !this.free(nx, ny, r * 0.98, next)) break; // at an edge, or wedged in a corner
+      x = nx; y = ny; z = next;
     }
+    this.z = z;
     return [x, y];
   }
 

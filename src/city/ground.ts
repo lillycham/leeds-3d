@@ -19,9 +19,9 @@ export function groundHeight(city: City): Height {
 }
 
 /** The base board: streets are drawn on it like a printed map. */
-export function ground(city: City, height: Height, anisotropy: number): Group {
+export function ground(city: City, height: Height, anisotropy: number, pits: Pt[][] = []): Group {
   const [x0, y0, x1, y1] = city.board, w = x1 - x0, d = y1 - y0;
-  const map = new CanvasTexture(draw(city));
+  const map = new CanvasTexture(draw(city, pits));
   map.colorSpace = SRGBColorSpace;
   map.anisotropy = anisotropy;
 
@@ -29,7 +29,7 @@ export function ground(city: City, height: Height, anisotropy: number): Group {
   const p = top.getAttribute("position");
   for (let i = 0; i < p.count; i++) p.setY(i, height(p.getX(i), -p.getZ(i)));
   top.computeVertexNormals();
-  const board = new Mesh(top, new MeshLambertMaterial({ map, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 }));
+  const board = new Mesh(top, new MeshLambertMaterial({ map, alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 }));
   board.receiveShadow = true;
 
   const side = new Sheet(), rim: Pt[] = [];
@@ -52,7 +52,7 @@ export function ground(city: City, height: Height, anisotropy: number): Group {
   return new Group().add(board, sides, desk, new LineSegments(kerb.edges(), ink));
 }
 
-function draw(city: City) {
+function draw(city: City, pits: Pt[][]) {
   const [x0, y0, x1, y1] = city.board, S = 4096;
   const c = document.createElement("canvas");
   c.width = c.height = S;
@@ -83,5 +83,9 @@ function draw(city: City) {
     path([...r, r[0]]); g.setLineDash([2.5, 1.5]); g.strokeStyle = "#a08a64"; g.lineWidth = 0.5; g.stroke(); g.setLineDash([]);
   }
 
+  // Rooms below the street are cut out of the board.
+  g.globalCompositeOperation = "destination-out";
+  g.fillStyle = "#000";
+  for (const r of pits) { path([...r, r[0]]); g.fill(); }
   return c;
 }

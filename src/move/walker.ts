@@ -25,6 +25,7 @@ type View = { pos: Vector3; yaw: number; pitch: number; fov: number };
 export class Walker {
   mode: "off" | "flying" | "walking" = "off";
   private at: Pt = [0, 0];
+  private z = 0;
   private yaw = 0; // 0 looks north, positive turns left
   private pitch = 0;
   private held = new Set<string>();
@@ -37,10 +38,10 @@ export class Walker {
   private canvas: HTMLCanvasElement;
   private city: City;
   private walls: Walls;
-  private height: Height;
+  private height: (x: number, y: number, from?: number) => number;
   private ask: () => void;
 
-  constructor(camera: PerspectiveCamera, canvas: HTMLCanvasElement, city: City, walls: Walls, height: Height, ask: () => void) {
+  constructor(camera: PerspectiveCamera, canvas: HTMLCanvasElement, city: City, walls: Walls, height: (x: number, y: number, from?: number) => number, ask: () => void) {
     [this.camera, this.canvas, this.city, this.walls, this.height, this.ask] = [camera, canvas, city, walls, height, ask];
     addEventListener("keydown", (e) => {
       if (this.mode === "walking" && e.key === "Shift") this.held.add(e.code);
@@ -73,6 +74,7 @@ export class Walker {
     const spot = this.walls.spot(near, RADIUS);
     if (!spot) return false;
     this.at = spot;
+    this.z = this.height(...spot);
     this.lift = this.rise = 0;
     this.yaw = this.along(spot);
     this.pitch = 0.04;
@@ -127,7 +129,8 @@ export class Walker {
     if (l) {
       const v = ((this.held.has("ShiftLeft") || this.held.has("ShiftRight") ? RUN : PACE) * dt) / l;
       const s = Math.sin(this.yaw), c = Math.cos(this.yaw);
-      this.at = this.walls.walk(this.at, (-s * f + c * r) * v, (c * f + s * r) * v, RADIUS);
+      this.at = this.walls.walk(this.at, (-s * f + c * r) * v, (c * f + s * r) * v, RADIUS, this.z);
+      this.z = this.height(...this.at, this.z);
       this.place();
     }
     return true;
@@ -144,7 +147,7 @@ export class Walker {
   }
 
   private eye() {
-    return new Vector3(this.at[0], this.height(...this.at) + EYE + this.lift, -this.at[1]);
+    return new Vector3(this.at[0], this.z + EYE + this.lift, -this.at[1]);
   }
 
   private place() {

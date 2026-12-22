@@ -1,14 +1,18 @@
 // Leeds Corn Exchange, Cuthbert Brodrick, 1861-63.
 // Plan and heights come from the map and the lidar. Its parts follow photographs and the listing.
+// Inside, see cornhall.ts. The dome is set by the size of that room, and agrees with the lidar.
 // Guessed: the number of bays (48, from spacing in photos), the porch arches (5) and the chimneys (8).
 import { Color, Group, LineSegments, Mesh, type PerspectiveCamera, Vector3 } from "three";
 import type { Font } from "three/addons/loaders/FontLoader.js";
 import type { Height } from "../city/ground.ts";
 import { Sheet } from "../city/mesh.ts";
-import type { Building, Poly, Pt } from "../city/types.ts";
+import { Letters } from "../city/letters.ts";
+import type { Building, City, Poly, Pt } from "../city/types.ts";
+import { inRing } from "../move/walls.ts";
 import { fineInk, glass, ink, paper } from "../paper.ts";
+import { cornHall, GLASS, ROOM, type Shell } from "./cornhall.ts";
 import type { Landmark } from "./index.ts";
-import { arch, at, block, clockHands, diamond, disc, drum, face, type Frame, oblong, outline, type P2, type Ring, sides, skin, wall } from "./kit.ts";
+import { arch, at, block, clockHands, diamond, disc, drum, face, type Frame, oblong, outline, type P2, type Ring, run, sides, skin, wall } from "./kit.ts";
 
 const BAYS = 48;
 const CENTRE: Pt = [70.99, -163.18], LONG = 27, SHORT = 20.66, TURN = -0.505;
@@ -18,12 +22,14 @@ const WEST = Math.PI, NORTH = 1.69, ARMS = 2.36, CROWN_STREET = 0.82;
 // Heights above the porch floor's foot.
 const Z = { sill: 1.35, spring: 3.6, course: 5.7, floor2: 6.1, sill2: 6.4, spring2: 8.65, frieze: 10.55, dentil: 11.35, cornice: 11.75, eaves: 12.15, parapet: 13.05 };
 const HALF = 0.85, INNER = 0.62;
-const DOME = { inset: 5, z: 12.3, rise: 12.4, crown: 0.76 };
+const DOME = { inset: 7.3, z: 12.3, rise: 12.4 };
+/** Turns a place in the dome of the room, 0 in the middle to 1 at the wall, into the same place on the slates. */
+const slates = (k: number) => (k * ROOM.a) / (LONG - DOME.inset), CROWN = slates(GLASS.crown);
 const PORCH = { r: 5.1, arches: 5, floor: 0.45, spring: 3.55, half: 1.0, top: 5.5 };
 
 const col = {
   stone: new Color("#dfcfb2"), cut: new Color("#e5d7bd"), trim: new Color("#d6c6a8"), slate: new Color("#b4b3ab"), lead: new Color("#c4c0b2"),
-  pane: new Color("#98a5a2"), sash: new Color("#f6f1e2"), door: new Color("#6d655a"), floor: new Color("#e6dcc4"), white: new Color("#ffffff"),
+  pane: new Color("#98a5a2"), sash: new Color("#f6f1e2"), floor: new Color("#e6dcc4"), white: new Color("#ffffff"),
 };
 
 const oval = (a: number, out = 0, k = 1): Pt => {
@@ -55,8 +61,8 @@ const bayAt = (bearing: number) => {
   return best;
 };
 
-export function cornExchange(_: Building, height: Height, roman: Font): Landmark {
-  const m = new Sheet(), line = new Sheet(), fine = new Sheet(), roof = new Sheet(), g = new Group();
+export function cornExchange(_: Building, height: Height, roman: Font, city: City): Landmark {
+  const m = new Sheet(), line = new Sheet(), fine = new Sheet(), roof = new Sheet(), near = new Sheet(), g = new Group();
   const west = 0, north = bayAt(NORTH), arms = bayAt(ARMS), side = bayAt(CROWN_STREET);
   const bays = corners.map((a, i) => wall(oval(a), oval(corners[(i + 1) % BAYS]), 0));
   const z0 = (height(...bays[west].o) + height(...bays[north].o)) / 2;
@@ -65,7 +71,7 @@ export function cornExchange(_: Building, height: Height, roman: Font): Landmark
 
   bays.forEach((f, i) => {
     const door = i === west || i === north || i === side;
-    storey(m, line, fine, f, -2, Z.course, door ? 0.45 : Z.sill, Z.spring, door);
+    storey(m, line, fine, f, -2, Z.course, door ? PORCH.floor - 0.03 : Z.sill, Z.spring, door); // the doorstep lies just under the floor
     storey(m, line, fine, f, Z.floor2, Z.frieze, Z.sill2, Z.spring2, false);
     // A rosette over each pier, and the frieze: garlands hung between ox skulls.
     const pier = { ...f, o: at(f, -f.w / 2, 0).slice(0, 2) as Pt };
@@ -80,7 +86,14 @@ export function cornExchange(_: Building, height: Height, roman: Font): Landmark
   });
 
   // Mouldings run right round the oval.
-  skin(m, [ring(0.16, -2), ring(0.16, 1.05), ring(0.3, 1.1), ring(0.3, 1.25), ring(0, 1.3)], col.trim, line, [2, 3]);
+  // The plinth stops at each door.
+  const plinth: [d: number, z: number][] = [[0.16, -2], [0.16, 1.05], [0.3, 1.1], [0.3, 1.25], [0, 1.3]], ways = [west, north, side].sort((a, b) => a - b);
+  ways.forEach((d, i) => {
+    const to = ways[(i + 1) % 3], n = (to - d - 1 + BAYS) % BAYS, part = Array.from({ length: n + 1 }, (_, k) => corners[(d + 1 + k) % BAYS]);
+    skin(m, plinth.map(([o, z]): Ring => ({ pts: part.map((a) => oval(a, o)), z: z0 + z })), col.trim, line, [2, 3], true);
+    const f = bays[d], w = f.w / 2;
+    run(m, f, -w, -HALF, plinth, col.trim, line); run(m, f, HALF, w, plinth, col.trim, line);
+  });
   skin(m, [ring(0, Z.course), ring(0.22, Z.course + 0.08), ring(0.22, Z.floor2 - 0.05), ring(0, Z.floor2)], col.trim, line, [1, 2]);
   skin(m, [ring(0, Z.frieze - 0.12), ring(0.12, Z.frieze - 0.08), ring(0.12, Z.frieze), ring(0, Z.frieze), ring(0, Z.dentil), ring(0.1, Z.dentil), ring(0.1, Z.cornice)], col.trim, line, [1, 4]);
   skin(m, [ring(0.1, Z.cornice), ring(0.62, Z.cornice), ring(0.85, Z.eaves - 0.1), ring(0.85, Z.eaves), ring(0.05, Z.eaves + 0.05), ring(0.05, Z.parapet), ring(-0.4, Z.parapet), ring(-0.4, DOME.z - 0.4)], col.trim, line, [1, 2, 3, 5, 6]);
@@ -88,18 +101,18 @@ export function cornExchange(_: Building, height: Height, roman: Font): Landmark
   // Lead gutter, then the slate dome. Inside the iron crown the north half is glass.
   const shell = (k: number): Ring => ({ pts: corners.map((a) => { const q = 1 - DOME.inset / LONG; return oval(a, 0, k * q); }), z: z0 + DOME.z + DOME.rise * Math.sqrt(Math.max(0, 1 - k * k)) });
   skin(m, [ring(-0.4, DOME.z - 0.2), { ...shell(1), z: z0 + DOME.z - 0.2 }], col.lead);
-  const lower = [1, 0.985, 0.95, 0.9, 0.84, DOME.crown].map(shell);
-  skin(m, [{ ...lower[0], z: z0 + DOME.z - 0.4 }, ...lower], col.slate, fine, [2, 3, 4, 5]);
-  const upper = [DOME.crown, 0.62, 0.47, 0.31, 0.15, 0.02].map(shell);
-  const lit = (i: number) => { const p = oval((corners[i] + corners[(i + 1) % BAYS] + (corners[(i + 1) % BAYS] < corners[i] ? 2 * Math.PI : 0)) / 2); return p[1] - CENTRE[1] > 4; };
-  skin(m, upper, (i) => (lit(i) ? [roof, col.white] : [m, col.slate]), line, [0]);
-  for (let i = 0; i < BAYS; i++) if (lit(i)) for (let j = 0; j < upper.length - 1; j++) {
+  const [high, low] = GLASS.panel.map(slates), ks = [1, 0.985, 0.95, 0.9, low, (low * 2 + high) / 3, (low + high * 2) / 3, high, CROWN], lower = ks.map(shell);
+  // Glass in the crown, and in a panel to the north. The corners of the bays are the corners of the panel too.
+  const facing = (i: number) => { const a = corners[i], b = corners[(i + 1) % BAYS], t = (a + (b < a ? b + 2 * Math.PI : b)) / 2; return ((t % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI); };
+  const panel = (i: number, j: number) => j >= 4 && j < 7 && facing(i) > GLASS.from && facing(i) < GLASS.to;
+  skin(m, [{ ...lower[0], z: z0 + DOME.z - 0.4 }, ...lower], (i, j) => (panel(i, j - 1) ? [roof, col.white] : [m, col.slate]), fine, [2, 3, 4, 5, 8]);
+  const upper = [CROWN, 0.55, 0.42, 0.28, 0.14, 0.02].map(shell);
+  skin(roof, upper, col.white, line, [0]);
+  for (let i = 0; i < BAYS; i++) for (let j = 0; j < upper.length - 1; j++) {
     line.line([...upper[j].pts[i], upper[j].z + 0.02], [...upper[j + 1].pts[i], upper[j + 1].z + 0.02]);
     line.line([...upper[j].pts[i], upper[j].z + 0.02], [...upper[j].pts[(i + 1) % BAYS], upper[j].z + 0.02]);
   }
   crown(line, z0);
-  // A pale floor under the glass stands in for the hall, which is not modelled.
-  m.cap([shell(0.999).pts], z0 + DOME.z, col.floor);
 
   // Chimneys behind the parapet.
   for (let k = 0; k < 8; k++) {
@@ -119,20 +132,25 @@ export function cornExchange(_: Building, height: Height, roman: Font): Landmark
   const pole = bays[(BAYS - 4) % BAYS];
   drum(m, at(pole, 0, 0, -0.9).slice(0, 2) as Pt, z0 + 12, z0 + 21, 0.09, 0.05, col.sash, 6);
 
-  const solids: Poly[] = [[corners.map((a) => oval(a))]], floors: Landmark["floors"] = [];
+  const plan = (u: number, v: number): Pt => [CENTRE[0] + u * Math.cos(TURN) - v * Math.sin(TURN), CENTRE[1] + u * Math.sin(TURN) + v * Math.cos(TURN)];
+  const outside = (k: number): Shell => ({ k, ...shell(slates(k)) }), whole = corners.map((a) => oval(a));
+  const hall = cornHall({ card: m, ink: line, near, fine, glass: roof }, plan, z0, [bays[west], bays[north], bays[side]], corners, outside, city.shops.filter((s) => !s.area && inRing(...s.at, whole)), new Letters(roman));
+  g.add(hall.clock.group);
+  const solids: Poly[] = hall.solids, floors: Landmark["floors"] = [...hall.floors];
+  steps(m, line, bays[side], floors);
   for (const b of [west, north]) porch(m, line, bays[b], solids, floors);
 
   const body = new Mesh(m.mesh(), paper);
   body.castShadow = body.receiveShadow = true;
-  const detail = new LineSegments(fine.edges(), fineInk);
+  const detail = new Group().add(new LineSegments(fine.edges(), fineInk), new Mesh(near.mesh(), paper));
   g.add(body, new Mesh(roof.mesh(), glass), new LineSegments(line.edges(), ink), detail);
   const middle = new Vector3(CENTRE[0], z0 + 8, -CENTRE[1]);
   return {
-    group: g, solids, floors,
+    group: g, solids, floors, ways: hall.ways, pits: hall.pits, rails: hall.rails, rooms: hall.rooms,
     update(camera: PerspectiveCamera, now: Date) {
       // Fine ink turns to mud from far off, so it is only there close up.
       detail.visible = camera.position.distanceTo(middle) * Math.tan((camera.fov * Math.PI) / 360) < 75;
-      clock.set(now);
+      clock.set(now); hall.clock.set(now);
     },
   };
 }
@@ -148,9 +166,9 @@ function storey(m: Sheet, line: Sheet, fine: Sheet, f: Frame & { w: number }, z0
   outline(fine, f, inner, -0.215);
 
   if (door) {
-    face(m, f, inner, [], -0.45, col.door);
-    outline(fine, f, [[0, sill], [0, spring]], -0.44, false);
-    outline(fine, f, [[-INNER, spring], [INNER, spring]], -0.44, false);
+    // The doors stand open. Only the light over them is glazed.
+    face(m, f, arch(0, INNER, spring - 0.06, spring), [], -0.45, col.pane); face(m, f, arch(0, INNER, spring - 0.06, spring), [], -0.46, col.pane, true);
+    outline(fine, f, [[-INNER, spring - 0.06], [INNER, spring - 0.06]], -0.44, false);
   } else {
     face(m, f, inner, [], -0.45, col.sash);
     const mid = (sill + spring + INNER) / 2, r = INNER - 0.09;
@@ -185,7 +203,7 @@ function storey(m: Sheet, line: Sheet, fine: Sheet, f: Frame & { w: number }, z0
 
 /** The iron cresting: two tiers of hoops standing on the dome. */
 function crown(ink: Sheet, z0: number) {
-  const q = 1 - DOME.inset / LONG, k = DOME.crown * q, z = z0 + DOME.z + DOME.rise * Math.sqrt(1 - DOME.crown ** 2), n = 120;
+  const q = 1 - DOME.inset / LONG, k = CROWN * q, z = z0 + DOME.z + DOME.rise * Math.sqrt(1 - CROWN ** 2), n = 120;
   const p = (i: number) => oval((i / n) * 2 * Math.PI, 0, k);
   for (let i = 0; i < n; i++) {
     const a = p(i), b = p(i + 1), mix = (t: number): Pt => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
@@ -244,13 +262,26 @@ function inscription(fine: Sheet, m: Sheet, font: Font, bays: (Frame & { w: numb
   });
 }
 
+/** Three half-round steps up to the small door on Crown Street. */
+function steps(m: Sheet, line: Sheet, f: Frame, floors: Landmark["floors"]) {
+  [1.9, 1.55, 1.2].forEach((r, k) => {
+    const z = f.z + ((k + 1) * PORCH.floor) / 3, round = Array.from({ length: 15 }, (_, i): Pt => { const a = (i / 14 - 0.5) * Math.PI; return at(f, r * Math.sin(a), 0, r * Math.cos(a)).slice(0, 2) as Pt; });
+    const pts = [at(f, -r, 0, -0.4).slice(0, 2) as Pt, ...round, at(f, r, 0, -0.4).slice(0, 2) as Pt]; // back into the curve of the wall
+    skin(m, [{ pts, z: f.z - 1.5 }, { pts, z }], col.floor, line, [1], true);
+    m.cap([pts], z, col.floor);
+    floors.push({ poly: [pts], z });
+  });
+}
+
 /** A single-storey half-round porch: open arches, a Tuscan column on each pier. */
 function porch(m: Sheet, line: Sheet, f: Frame, solids: Poly[], floors: Landmark["floors"]) {
   const { r, arches, floor, spring, half, top } = PORCH;
   const bend = (a: number, q: number): Pt => at(f, q * Math.sin(a), 0, q * Math.cos(a)).slice(0, 2) as Pt;
   const turn = Array.from({ length: arches + 1 }, (_, i) => (i / arches - 0.5) * Math.PI);
-  const arc = (q: number, n = 20): Pt[] => Array.from({ length: n + 1 }, (_, i) => bend((i / n - 0.5) * Math.PI, q));
-  const post = (q: number) => turn.map((a) => bend(a, q));
+  // The wall behind curves away, so everything runs back past the half round, into the stone.
+  const BACK = 1.4, tail = (q: number, sg: number) => at(f, sg * q, 0, -BACK).slice(0, 2) as Pt;
+  const arc = (q: number, n = 20): Pt[] => [tail(q, -1), ...Array.from({ length: n + 1 }, (_, i) => bend((i / n - 0.5) * Math.PI, q)), tail(q, 1)];
+  const post = (q: number) => [tail(q, -1), ...turn.map((a) => bend(a, q)), tail(q, 1)];
 
   for (let i = 0; i < arches; i++) {
     const out = wall(bend(turn[i], r), bend(turn[i + 1], r), f.z), w = out.w / 2, hole = arch(0, half, floor - 0.03, spring); // its sill lies under the floor
@@ -259,6 +290,13 @@ function porch(m: Sheet, line: Sheet, f: Frame, solids: Poly[], floors: Landmark
     sides(m, out, hole, -0.45, 0, col.trim, true);
     outline(line, out, hole, 0.01);
     outline(line, out, arch(0, half + 0.22, spring, spring).slice(2), 0.01, false);
+  }
+
+  // The stretch of wall between the last arch and the building, on each side.
+  for (const out of [wall(tail(r, -1), bend(turn[0], r), f.z), wall(bend(turn[arches], r), tail(r, 1), f.z)]) {
+    const w = out.w / 2;
+    face(m, out, oblong(-w, floor - 0.1, w, top), [], 0, col.stone);
+    face(m, out, oblong(-w, floor - 0.1, w, top), [], -0.45, col.stone, true);
   }
 
   // Steps and floor, with something for a walker to stand on.

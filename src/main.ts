@@ -10,6 +10,7 @@ import { trees } from "./city/trees.ts";
 import type { City } from "./city/types.ts";
 import { FLOORED, landmarks } from "./landmarks/index.ts";
 import { Walker } from "./move/walker.ts";
+import { Levels } from "./move/levels.ts";
 import { slice } from "./move/slice.ts";
 import { inRing, Walls } from "./move/walls.ts";
 import { DESK } from "./paper.ts";
@@ -28,12 +29,11 @@ scene.background = new Color(DESK);
 const height = groundHeight(city);
 const special = landmarks(city, height, new Font(letters.roman)); // before the plain buildings: it takes some out
 const models = special.map((l) => l.group);
-const floors = special.flatMap((l) => l.floors);
-const standing = (x: number, y: number) => floors.reduce((z, f) => (f.z > z && inRing(x, y, f.poly[0]) ? f.z : z), height(x, y));
+const pits = special.flatMap((l) => l.pits ?? []), levels = new Levels(height, special.flatMap((l) => l.floors), pits);
 // One set of cuts through the landmarks serves twice: to stop the walker, and to keep plain windows from behind them.
-const ABOVE = [6, 10, 14], cuts = slice(models, standing, [0.5, 1, ...ABOVE, 1.65]);
+const ABOVE = [6, 10, 14], cuts = slice(models, levels, [0.5, 1, ...ABOVE, 1.65]);
 const street = fronts(new Plots(city, height, FLOORED), height, cover([1, ...ABOVE].map((up, i) => ({ up, lines: cuts[i + 1] }))), new Font(letters.roman));
-const solid: Object3D[] = [...models, street.group, ground(city, height, renderer.capabilities.getMaxAnisotropy()), buildings(city, height)];
+const solid: Object3D[] = [...models, street.group, ground(city, height, renderer.capabilities.getMaxAnisotropy(), pits), buildings(city, height)];
 scene.add(...solid, names(city, new Font(letters.italic), height, FLOORED), arcades(city, height), trees(city, height));
 
 // Low sun from the west, so shadows fall across the streets. Up-facing card in the sun comes out at its own colour.
@@ -87,7 +87,7 @@ controls.addEventListener("change", ask);
 
 const go = document.querySelector<HTMLButtonElement>("#go")!;
 const place = document.querySelector<HTMLElement>("#place")!;
-const walker = new Walker(camera, canvas, city, new Walls(city, special.flatMap((l) => l.solids), [cuts[0], cuts[1], cuts[5]].flat()), standing, ask);
+const walker = new Walker(camera, canvas, city, new Walls(city, special.flatMap((l) => l.solids), [cuts[0], cuts[1], cuts[5], ...special.map((l) => l.rails ?? [])].flat(), levels), levels.at, ask);
 const rooms = special.flatMap((l) => l.rooms ?? []);
 const home = { pos: new Vector3(), target: new Vector3() };
 

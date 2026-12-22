@@ -20,7 +20,7 @@ const Z = { balcony: 4.75, capital: 6.9, frieze: 8.45, eave: 9.9, nave: 11.6, ri
 const AXIS = 99, HALF = 6.5, OCT: Pt = [99, -21], R = 7.6, FLAT = R * Math.cos(Math.PI / 8);
 
 /** A way in: the frame of the door in the street front, half its width, and how far the passage runs in. */
-export type Way = { f: Frame; half: number; deep: number };
+export type Way = { f: Frame; half: number; deep: number; /** Where it comes out, if it runs at an angle. */ end?: Pt };
 /** The room behind the street fronts, anticlockwise from its north-east corner, and the line of its back wall. */
 export type Plan = { ring: Pt[]; ways: Way[]; back: { f: Frame & { w: number }; arches: number[] } };
 

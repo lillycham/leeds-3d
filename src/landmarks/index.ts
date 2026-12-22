@@ -3,6 +3,8 @@ import type { Font } from "three/addons/loaders/FontLoader.js";
 import type { Height } from "../city/ground.ts";
 import type { Building, City, Poly, Pt } from "../city/types.ts";
 import { central } from "./central.ts";
+import type { Floor } from "../move/levels.ts";
+import type { Cut } from "../move/slice.ts";
 import type { Way } from "./hall1904.ts";
 import type { Slot } from "./stalls.ts";
 import { church } from "./church.ts";
@@ -26,7 +28,11 @@ export type Landmark = {
   /** What stops a walker. */
   solids: Poly[];
   /** Raised places a walker can stand. */
-  floors: { poly: Poly; z: number }[];
+  floors: Floor[];
+  /** Holes in the ground, with floors in them. */
+  pits?: Pt[][];
+  /** Railings and the like, which are too thin to be found by cutting the model. */
+  rails?: Cut[];
   /** Called before each frame. True asks for another frame, because something is moving. */
   update(camera: PerspectiveCamera, now: Date): boolean | void;
 };

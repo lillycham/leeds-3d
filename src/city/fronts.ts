@@ -5,6 +5,7 @@ import { Color, Group, LineSegments, Mesh, type PerspectiveCamera, Vector3 } fro
 import type { Font } from "three/addons/loaders/FontLoader.js";
 import { arch, at, block, disc, face, type Frame, oblong, outline, type P2, run, sides, wall } from "../landmarks/kit.ts";
 import { card, fineInk, ink, paper } from "../paper.ts";
+import type { Cut } from "../move/slice.ts";
 import type { Height } from "./ground.ts";
 import { Letters } from "./letters.ts";
 import { Sheet } from "./mesh.ts";
@@ -274,9 +275,9 @@ function hanging(f: Frame, s: number, z: number, paint: Color) {
 }
 
 /** Looks up whether a landmark stands within reach of a point, from cuts through the landmarks at a few heights. */
-export function cover(cuts: { up: number; lines: [Pt, Pt][] }[], reach = 0.75): Cover {
+export function cover(cuts: { up: number; lines: Cut[] }[], reach = 0.75): Cover {
   const CELL = 4, maps = cuts.map(({ up, lines }) => {
-    const cells = new Map<string, [Pt, Pt][]>();
+    const cells = new Map<string, Cut[]>();
     for (const l of lines) for (let i = Math.floor((Math.min(l[0][0], l[1][0]) - reach) / CELL); i <= Math.floor((Math.max(l[0][0], l[1][0]) + reach) / CELL); i++) for (let j = Math.floor((Math.min(l[0][1], l[1][1]) - reach) / CELL); j <= Math.floor((Math.max(l[0][1], l[1][1]) + reach) / CELL); j++) { const k = `${i},${j}`, c = cells.get(k); if (c) c.push(l); else cells.set(k, [l]); }
     return { up, cells };
   });
