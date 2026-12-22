@@ -1,7 +1,7 @@
 // OSM (and lidar, once we have it) in, public/city.json out.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { BBOX } from "./area.ts";
-import { area, inPoly, meet, minus, rect, ringArea, trim, union, widen, type Poly, type Pt, type Ring } from "./geom.ts";
+import { area, inPoly, meet, minus, rect, ringArea, strokes, trim, union, widen, type Poly, type Pt, type Ring } from "./geom.ts";
 import { fitRoof, sample } from "./heights.ts";
 import { align, raster } from "./lidar.ts";
 import { HEIGHTS } from "./overrides.ts";
@@ -200,6 +200,9 @@ if (nudge) {
 
 const sites = els.flatMap((el) => (el.type === "way" && el.tags?.landuse === "construction" ? meet(shape(el), boardPoly) : []));
 
+const isPath = (k: string) => /footway|path|steps|cycleway/.test(k);
+const kerbs = tidy(meet(strokes(streets.filter((x) => !x.roofed && !isPath(x.kind))), boardPoly)).flat();
+
 const trees: Pt[] = [], shops: City["shops"] = [];
 for (const el of els) {
   if (!el.tags || el.type !== "node") continue;
@@ -211,7 +214,7 @@ for (const el of els) {
 }
 
 const city: City = {
-  board, ground, buildings, trees, shops, sites: tidy(sites),
+  board, ground, kerbs, buildings, trees, shops, sites: tidy(sites),
   streets: streets.map((x) => ({ ...x, line: x.line.map(([a, b]) => [r2(a), r2(b)]) })),
   arcades: arcades.map((x) => ({ ...x, line: x.line.map(([a, b]) => [r2(a), r2(b)]) })),
 };

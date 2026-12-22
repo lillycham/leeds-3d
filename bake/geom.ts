@@ -48,6 +48,22 @@ export function widen(line: Pt[], w: number, ends = 0): Poly[] {
   return union(boxes);
 }
 
+/** The outline of a set of round-ended strokes, as a pen would draw them. */
+export function strokes(lines: { line: Pt[]; w: number }[]): Poly[] {
+  const snap = (x: number) => Math.round(x * 100) / 100; // near-coincident points upset the clipper
+  const parts: Poly[] = [];
+  for (const { line, w } of lines)
+    line.forEach((p, i) => {
+      parts.push([Array.from({ length: 16 }, (_, k): Pt => [snap(p[0] + (w / 2) * Math.cos((k * Math.PI) / 8)), snap(p[1] + (w / 2) * Math.sin((k * Math.PI) / 8))])]);
+      if (!i) return;
+      const [ax, ay] = line[i - 1], l = Math.hypot(p[0] - ax, p[1] - ay);
+      if (l < 0.05) return;
+      const nx = (-(p[1] - ay) / l) * (w / 2), ny = ((p[0] - ax) / l) * (w / 2);
+      parts.push([[[ax - nx, ay - ny], [p[0] - nx, p[1] - ny], [p[0] + nx, p[1] + ny], [ax + nx, ay + ny]].map(([x, y]): Pt => [snap(x), snap(y)])]);
+    });
+  return union(parts);
+}
+
 /** The longest stretch of the line where `keep` holds, tested every half metre. Corners survive. */
 export function trim(line: Pt[], keep: (p: Pt, side: Pt) => boolean): Pt[] {
   const runs: { p: Pt; corner: boolean }[][] = [[]];

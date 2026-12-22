@@ -1,5 +1,5 @@
-import { CanvasTexture, Color, Group, Mesh, MeshLambertMaterial, PlaneGeometry, SRGBColorSpace } from "three";
-import { CARD, DESK, INK, paper } from "../paper.ts";
+import { CanvasTexture, Color, Group, LineSegments, Mesh, MeshLambertMaterial, PlaneGeometry, SRGBColorSpace } from "three";
+import { CARD, DESK, INK, ink, paper } from "../paper.ts";
 import { Sheet } from "./mesh.ts";
 import type { City, Pt } from "./types.ts";
 
@@ -39,9 +39,16 @@ export function ground(city: City, height: Height, anisotropy: number): Group {
   const sides = new Mesh(side.mesh(), paper);
   sides.castShadow = true;
 
+  const kerb = new Sheet();
+  for (const r of city.kerbs) r.forEach((a, i) => {
+    const b = r[(i + 1) % r.length], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2)); // short pieces follow the slope
+    const at = (t: number) => { const x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t; return [x, y, height(x, y) + 0.03]; };
+    for (let k = 0; k < n; k++) kerb.line(at(k / n), at((k + 1) / n));
+  });
+
   const desk = new Mesh(new PlaneGeometry(6000, 6000).rotateX(-Math.PI / 2).translate(0, -THICK, 0), new MeshLambertMaterial({ color: DESK }));
   desk.receiveShadow = true;
-  return new Group().add(board, sides, desk);
+  return new Group().add(board, sides, desk, new LineSegments(kerb.edges(), ink));
 }
 
 function draw(city: City) {
@@ -56,11 +63,8 @@ function draw(city: City) {
   g.lineCap = g.lineJoin = "round";
   const path = (l: Pt[]) => { g.beginPath(); l.forEach(([x, y], i) => (i ? g.lineTo(x, -y) : g.moveTo(x, -y))); };
 
-  // Kerb line under everything, then the surfaces, so junctions join up.
   const order = [...city.streets].sort((a, b) => a.w - b.w);
   const foot = (k: string) => /footway|path|steps|cycleway/.test(k);
-  g.strokeStyle = "#bfb39b";
-  for (const s of order) if (!foot(s.kind)) { path(s.line); g.lineWidth = s.w + 0.7; g.stroke(); }
   for (const s of order) {
     path(s.line);
     g.lineWidth = s.w;

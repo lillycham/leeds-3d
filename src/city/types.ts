@@ -32,6 +32,8 @@ export type City = {
   board: [number, number, number, number];
   /** Heights in metres above the lowest point, row by row from the south-west. Absent until baked from lidar. */
   ground?: { step: number; nx: number; ny: number; z: number[] };
+  /** Closed outlines of the carriageways. */
+  kerbs: Pt[][];
   buildings: Building[];
   streets: Street[];
   arcades: { name: string; line: Pt[]; w: number; h: number }[];
