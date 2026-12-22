@@ -34,14 +34,16 @@ function build(s: Sheet, b: Building, height: Height) {
   const foot = b.low ? 1 : undefined;
 
   if (r.kind === "folded") {
-    folded(s, r, base, from, wall, roof, foot);
+    // Over a yard the roof must clear the ceiling, or its low folds would hang through it.
+    const least = b.low ? from - base + 0.2 : -Infinity;
+    folded(s, r, base, from, wall, roof, least, foot);
     const top = ([x, y]: Pt) => {
       let near = Infinity, z = b.h;
       for (let i = 0; i < r.rim.length; i += 3) {
         const d = Math.hypot(r.rim[i] - x, r.rim[i + 1] - y);
         if (d < near - 0.02 || (d < near + 0.02 && r.rim[i + 2] < z)) { near = Math.min(d, near); z = r.rim[i + 2]; }
       }
-      return base + z;
+      return base + Math.max(z, least);
     };
     for (const p of b.polys) s.corners(p, from, top);
     return;
@@ -63,11 +65,11 @@ function build(s: Sheet, b: Building, height: Height) {
   }
 }
 
-function folded(s: Sheet, r: Fold, base: number, from: number, wall: Color, roof: Color, foot = 0.86) {
+function folded(s: Sheet, r: Fold, base: number, from: number, wall: Color, roof: Color, least: number, foot = 0.86) {
   // Draw a crease where two facets meet at an angle. Flat joins stay plain card.
   const seen = new Map<string, { n: number[]; a: number[]; b: number[] }>();
   for (let i = 0; i < r.tris.length; i += 9) {
-    const t = [0, 3, 6].map((k) => [r.tris[i + k], r.tris[i + k + 1], base + r.tris[i + k + 2]]);
+    const t = [0, 3, 6].map((k) => [r.tris[i + k], r.tris[i + k + 1], base + Math.max(r.tris[i + k + 2], least)]);
     const [a, b, c] = t;
     const u = b.map((x, k) => x - a[k]), v = c.map((x, k) => x - a[k]);
     let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
@@ -85,7 +87,7 @@ function folded(s: Sheet, r: Fold, base: number, from: number, wall: Color, roof
   }
   for (let i = 0; i < r.rim.length; i += 6) {
     const [x0, y0, z0, x1, y1, z1] = r.rim.slice(i, i + 6);
-    const a = [x0, y0, from], b = [x1, y1, from], c = [x1, y1, base + z1], d = [x0, y0, base + z0];
+    const a = [x0, y0, from], b = [x1, y1, from], c = [x1, y1, base + Math.max(z1, least)], d = [x0, y0, base + Math.max(z0, least)];
     s.tri(a, b, c, wall, [foot, foot, 1]);
     s.tri(a, c, d, wall, [foot, 1, 1]);
     s.line(d, c);
