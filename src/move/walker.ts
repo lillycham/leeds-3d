@@ -10,6 +10,7 @@ const PACE = 4; // m/s: brisker than life, or the board feels endless
 const RUN = 10;
 const TURN = 1.7; // radians a second with the cursor right at the edge
 const FLIGHT = 1500; // ms
+const HOP = 5, FALL = 12; // m/s, m/s2: about a metre up, which stays under the yard ceilings
 const KEYS: Record<string, [forward: number, right: number]> = {
   KeyW: [1, 0], ArrowUp: [1, 0], KeyS: [-1, 0], ArrowDown: [-1, 0],
   KeyA: [0, -1], ArrowLeft: [0, -1], KeyD: [0, 1], ArrowRight: [0, 1],
@@ -27,6 +28,8 @@ export class Walker {
   private yaw = 0; // 0 looks north, positive turns left
   private pitch = 0;
   private held = new Set<string>();
+  private lift = 0; // metres off the ground
+  private rise = 0;
   private drift: [x: number, y: number] = [0, 0];
   private flight?: { from: View; to: View; start: number; then: () => void };
   private last = 0;
@@ -41,10 +44,11 @@ export class Walker {
     [this.camera, this.canvas, this.city, this.walls, this.height, this.ask] = [camera, canvas, city, walls, height, ask];
     addEventListener("keydown", (e) => {
       if (this.mode === "walking" && e.key === "Shift") this.held.add(e.code);
-      if (this.mode !== "walking" || !KEYS[e.code] || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (this.mode !== "walking" || !(KEYS[e.code] || e.code === "Space") || e.metaKey || e.ctrlKey || e.altKey) return;
       e.preventDefault();
       if (!this.moving) this.last = performance.now();
       this.held.add(e.code);
+      if (e.code === "Space" && !this.lift) this.rise = HOP; // here, not in step(): a quick tap can be over before the next frame
       ask();
     });
     addEventListener("keyup", (e) => this.held.delete(e.code));
@@ -69,6 +73,7 @@ export class Walker {
     const spot = this.walls.spot(near, RADIUS);
     if (!spot) return false;
     this.at = spot;
+    this.lift = this.rise = 0;
     this.yaw = this.along(spot);
     this.pitch = 0.04;
     const to: View = { pos: this.eye(), yaw: this.yaw, pitch: this.pitch, fov: 62 };
@@ -113,6 +118,11 @@ export class Walker {
     if (this.drift[0] || this.drift[1]) this.look(this.drift[0] * TURN * dt, this.drift[1] * TURN * 0.5 * dt);
     let f = 0, r = 0;
     for (const k of this.held) if (KEYS[k]) { f += KEYS[k][0]; r += KEYS[k][1]; }
+    if (this.lift || this.rise) {
+      this.lift = Math.max(0, this.lift + this.rise * dt - (FALL * dt * dt) / 2);
+      this.rise = this.lift ? this.rise - FALL * dt : this.held.has("Space") ? HOP : 0; // hold it to keep hopping
+      this.place();
+    }
     const l = Math.hypot(f, r);
     if (l) {
       const v = ((this.held.has("ShiftLeft") || this.held.has("ShiftRight") ? RUN : PACE) * dt) / l;
@@ -124,7 +134,7 @@ export class Walker {
   }
 
   private get moving() {
-    return this.drift[0] !== 0 || this.drift[1] !== 0 || [...this.held].some((k) => KEYS[k]);
+    return this.lift > 0 || this.rise > 0 || this.drift[0] !== 0 || this.drift[1] !== 0 || [...this.held].some((k) => KEYS[k]);
   }
 
   private look(right: number, down: number) {
@@ -134,7 +144,7 @@ export class Walker {
   }
 
   private eye() {
-    return new Vector3(this.at[0], this.height(...this.at) + EYE, -this.at[1]);
+    return new Vector3(this.at[0], this.height(...this.at) + EYE + this.lift, -this.at[1]);
   }
 
   private place() {
