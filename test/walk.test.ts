@@ -7,7 +7,7 @@ import { Walls } from "../src/move/walls.ts";
 const block = (id: number, x0: number, y0: number, x1: number, y1: number) =>
   ({ id, polys: [[[[x0, y0], [x1, y0], [x1, y1], [x0, y1]]]] as never, h: 10, src: "tag", use: "yes", seed: 0, roof: { kind: "flat" } }) as unknown as Building;
 const tiny = (...ps: [number, number, number, number][]) =>
-  ({ board: [0, 0, 40, 40], buildings: ps.map((p, i) => ({ ...block(i, ...p), polys: [[[[p[0], p[1]], [p[2], p[1]], [p[2], p[3]], [p[0], p[3]]]]] })) }) as unknown as City;
+  ({ board: [0, 0, 40, 40], trees: [], buildings: ps.map((p, i) => ({ ...block(i, ...p), polys: [[[[p[0], p[1]], [p[2], p[1]], [p[2], p[3]], [p[0], p[3]]]]] })) }) as unknown as City;
 
 test("a walker stops at a wall and slides along it", () => {
   const w = new Walls(tiny([10, 0, 20, 40]));

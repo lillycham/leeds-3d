@@ -25,7 +25,8 @@ export class Walls {
 
   constructor(city: City, extra: Poly[] = []) {
     this.board = city.board;
-    for (const poly of [...city.buildings.flatMap((b) => b.low ?? b.polys), ...extra]) {
+    const trunks = city.trees.map(([x, y]): Poly => [[[x - 0.2, y - 0.2], [x + 0.2, y - 0.2], [x + 0.2, y + 0.2], [x - 0.2, y + 0.2]]]);
+    for (const poly of [...city.buildings.flatMap((b) => b.low ?? b.polys), ...trunks, ...extra]) {
       const xs = poly[0].map((p) => p[0]), ys = poly[0].map((p) => p[1]);
       this.solids.push({ poly, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] });
       for (const r of poly) r.forEach((p, i) => this.add([...p, ...r[(i + 1) % r.length]]));
