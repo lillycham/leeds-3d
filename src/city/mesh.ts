@@ -4,6 +4,13 @@ import type { Poly, Pt } from "./types.ts";
 type Height = number | ((p: Pt) => number);
 const at = (h: Height, p: Pt) => (typeof h === "number" ? h : h(p));
 
+/** True at a real corner, false along a curve or a straight wall. */
+function turns(r: Pt[], i: number) {
+  const o = r[(i + r.length - 1) % r.length], p = r[i], q = r[(i + 1) % r.length];
+  const t = Math.atan2(q[1] - p[1], q[0] - p[0]) - Math.atan2(p[1] - o[1], p[0] - o[0]);
+  return Math.abs(Math.sin(t)) > 0.35 || Math.cos(t) < 0;
+}
+
 /** Collects flat-shaded faces and ink lines. City x/y/up becomes three's x/-z/y. */
 export class Sheet {
   pos: number[] = [];
@@ -41,15 +48,19 @@ export class Sheet {
   walls(poly: Poly, z0: number, z1: Height, col: Color, foot = 0.86) {
     for (const r of poly)
       r.forEach((p, i) => {
-        const q = r[(i + 1) % r.length], o = r[(i + r.length - 1) % r.length];
+        const q = r[(i + 1) % r.length];
         const tp = at(z1, p), tq = at(z1, q);
         const a = [...p, z0], b = [...q, z0], c = [...q, tq], d = [...p, tp];
         this.tri(a, b, c, col, [foot, foot, 1]);
         if (tp > z0) this.tri(a, c, d, col, [foot, 1, 1]);
         this.line(d, c);
-        const t1 = Math.atan2(p[1] - o[1], p[0] - o[0]), t2 = Math.atan2(q[1] - p[1], q[0] - p[0]);
-        if (Math.abs(Math.sin(t2 - t1)) > 0.35 || Math.cos(t2 - t1) < 0) this.line(a, d);
+        if (turns(r, i)) this.line(a, d);
       });
+  }
+
+  /** Ink on the upright corners only, for walls drawn some other way. */
+  corners(poly: Poly, z0: number, top: (p: Pt) => number) {
+    for (const r of poly) r.forEach((p, i) => { if (turns(r, i)) this.line([...p, z0], [...p, top(p)]); });
   }
 
   mesh() {

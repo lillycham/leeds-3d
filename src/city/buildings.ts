@@ -2,7 +2,7 @@ import { Color, Group, LineSegments, Mesh } from "three";
 import { card, glass, ink, paper } from "../paper.ts";
 import type { Height } from "./ground.ts";
 import { Sheet, split } from "./mesh.ts";
-import type { Building, City, Pt } from "./types.ts";
+import type { Building, City, Fold, Pt } from "./types.ts";
 
 /** Clear height of a yard passing under a building. */
 const PASSAGE = 3.2;
@@ -27,6 +27,19 @@ function build(s: Sheet, b: Building, height: Height) {
   const top = base + b.h, r = b.roof;
   const foot = b.low ? 1 : undefined;
 
+  if (r.kind === "folded") {
+    folded(s, r, base, from, wall, roof, foot);
+    const top = ([x, y]: Pt) => {
+      let near = Infinity, z = b.h;
+      for (let i = 0; i < r.rim.length; i += 3) {
+        const d = Math.hypot(r.rim[i] - x, r.rim[i + 1] - y);
+        if (d < near - 0.02 || (d < near + 0.02 && r.rim[i + 2] < z)) { near = Math.min(d, near); z = r.rim[i + 2]; }
+      }
+      return base + z;
+    };
+    for (const p of b.polys) s.corners(p, from, top);
+    return;
+  }
   if (r.kind === "pitched") {
     const n: Pt = [-Math.sin(r.a), Math.cos(r.a)], c = r.at[0] * n[0] + r.at[1] * n[1];
     const slope = (r.ridge - b.h) / r.half;
@@ -41,6 +54,35 @@ function build(s: Sheet, b: Building, height: Height) {
       for (const p of l.polys) { s.walls(p, z, base + l.h, wall, 0.92); s.cap(p, base + l.h, roof); }
       z = base + l.h;
     }
+  }
+}
+
+function folded(s: Sheet, r: Fold, base: number, from: number, wall: Color, roof: Color, foot = 0.86) {
+  // Draw a crease where two facets meet at an angle. Flat joins stay plain card.
+  const seen = new Map<string, { n: number[]; a: number[]; b: number[] }>();
+  for (let i = 0; i < r.tris.length; i += 9) {
+    const t = [0, 3, 6].map((k) => [r.tris[i + k], r.tris[i + k + 1], base + r.tris[i + k + 2]]);
+    const [a, b, c] = t;
+    const u = b.map((x, k) => x - a[k]), v = c.map((x, k) => x - a[k]);
+    let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    const l = Math.hypot(...n);
+    if (l < 1e-4) continue;
+    n = n.map((x) => (n[2] < 0 ? -x : x) / l);
+    if (u[0] * v[1] - u[1] * v[0] > 0) s.tri(a, b, c, roof);
+    else s.tri(a, c, b, roof);
+    for (const [p, q] of [[a, b], [b, c], [c, a]]) {
+      const key = [p.map((x) => x.toFixed(1)).join(), q.map((x) => x.toFixed(1)).join()].sort().join("|");
+      const other = seen.get(key);
+      if (!other) seen.set(key, { n, a: p, b: q });
+      else if (other.n[0] * n[0] + other.n[1] * n[1] + other.n[2] * n[2] < 0.94) s.line(p, q);
+    }
+  }
+  for (let i = 0; i < r.rim.length; i += 6) {
+    const [x0, y0, z0, x1, y1, z1] = r.rim.slice(i, i + 6);
+    const a = [x0, y0, from], b = [x1, y1, from], c = [x1, y1, base + z1], d = [x0, y0, base + z0];
+    s.tri(a, b, c, wall, [foot, foot, 1]);
+    s.tri(a, c, d, wall, [foot, 1, 1]);
+    s.line(d, c);
   }
 }
 
