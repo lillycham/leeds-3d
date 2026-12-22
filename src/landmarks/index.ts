@@ -2,11 +2,13 @@ import type { Group, PerspectiveCamera } from "three";
 import type { Font } from "three/addons/loaders/FontLoader.js";
 import type { Height } from "../city/ground.ts";
 import type { Building, City, Poly } from "../city/types.ts";
+import { central } from "./central.ts";
 import { church } from "./church.ts";
 import { cornExchange } from "./corn.ts";
 import { johnLewis, victoriaGate } from "./gate.ts";
 import { market } from "./market.ts";
 import { ARCADES as GLAZED, quarter } from "./quarter.ts";
+import { queens } from "./queens.ts";
 import { thornton } from "./thornton.ts";
 import { trinity } from "./trinity.ts";
 
@@ -21,7 +23,7 @@ export type Landmark = {
 };
 
 /** Arcades with a floor of their own, which a painted name would spoil. */
-export const FLOORED = [...GLAZED, "Thornton's Arcade"];
+export const FLOORED = [...GLAZED, "Thornton's Arcade", "Queens Arcade", "Central Arcade"];
 
 const MODELS: Record<string, (b: Building, height: Height, roman: Font) => Landmark> = {
   "Corn Exchange": cornExchange,
@@ -39,7 +41,7 @@ export function landmarks(city: City, height: Height, roman: Font): Landmark[] {
     if (model) made.push(model(b, height, roman));
     return !model;
   });
-  made.push(quarter(city, height, roman), thornton(city, height, roman), trinity(height));
+  made.push(quarter(city, height, roman), thornton(city, height, roman), queens(height, roman), central(height, roman), trinity(height));
   city.arcades = city.arcades.filter((a) => !FLOORED.includes(a.name));
   return made;
 }

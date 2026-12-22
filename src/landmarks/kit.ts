@@ -187,6 +187,11 @@ export class Axis {
   }
   /** A slice straight across, facing along the arcade. */
   slice(s: number, z: number, back = false): Frame & { w: number } { return back ? wall(this.p(s, this.h), this.p(s, -this.h), z) : wall(this.p(s, -this.h), this.p(s, this.h), z); }
+  /** Where the line o to the left of the axis crosses a wall: the length along the axis, and the place on the wall. */
+  meet(f: Frame, o: number): [number, number] {
+    const p = this.p(0, o), k = ((f.o[0] - p[0]) * f.n[0] + (f.o[1] - p[1]) * f.n[1]) / (this.u[0] * f.n[0] + this.u[1] * f.n[1]), q = this.p(k, o);
+    return [k, (q[0] - f.o[0]) * f.t[0] + (q[1] - f.o[1]) * f.t[1]];
+  }
 }
 
 /** An empty group standing on a wall: x along it, y up, z out. For parts that move. */

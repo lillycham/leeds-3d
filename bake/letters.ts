@@ -41,5 +41,5 @@ function outline(font: opentype.Font, c: string) {
 
 writeFileSync("public/letters.json", JSON.stringify({
   italic: subset("Charis-Italic", city.streets.map((s) => s.name)), // street names
-  roman: subset("Charis-Regular", ["CORN EXCHANGE", "LEEDS CITY MARKETS", "COUNTY ARCADE", "VICTORIA QUARTER", "1900", "THORNTON'S ARCADE", "T 1877 A", "John Lewis"]), // carved words
+  roman: subset("Charis-Regular", ["CORN EXCHANGE", "LEEDS CITY MARKETS", "COUNTY ARCADE", "VICTORIA QUARTER", "1900", "THORNTON'S ARCADE", "T 1877 A", "John Lewis", "QUEEN'S ARCADE", "CENTRAL ARCADE"]), // carved words
 }));

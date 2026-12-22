@@ -51,6 +51,8 @@ test("the landmark arcades can be walked from end to end, columns and all", () =
     "County Arcade": [[-55, 118.8], [18.82, 105.57], [77, 97.6]],
     "Queen Victoria Street": [[-58, 93.5], [15.65, 82.61], [74, 75.5]],
     "Thornton's Arcade": [[-142, 149.4], [-62.2, 138.75], [-56, 137.9]],
+    "Queens Arcade": [[-145, 120.2], [-103.7, 109.6], [-62.5, 99.2]],
+    "Central Arcade": [[-73, -104.1], [-40, -107.5], [-8.6, -110.8]],
     "Trinity, Boar Lane to Albion Street": [[-173.5, -140], [-174.5, -121], [-186, -98], [-204, -90.5], [-257, -90.5]],
     "Trinity, Bielsa Way to Briggate": [[-171, -36], [-171, -92], [-164, -100.7], [-80, -100.7]],
     "Victoria Gate, south side": [[126, 92], [139, 88.5], [175, 81], [212, 82], [217, 95], [221, 124]],
@@ -65,7 +67,7 @@ test("the landmark arcades can be walked from end to end, columns and all", () =
       assert.ok(Math.hypot(at[0] - to[0], at[1] - to[1]) < 1, `${name}: stopped at ${at.map((v) => v.toFixed(1))} on the way to ${to}`);
     }
   }
-  assert.deepEqual(city.arcades.map((a) => a.name).filter((n) => /County|Cross|Victoria|Thornton/.test(n)), []);
+  assert.deepEqual(city.arcades.map((a) => a.name).filter((n) => /County|Cross|Victoria|Thornton|Queens|Central/.test(n)), []);
 });
 
 test("the Ivanhoe clock strikes the quarters, then counts the hour", () => {
