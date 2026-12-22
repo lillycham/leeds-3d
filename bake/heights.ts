@@ -1,8 +1,10 @@
 // Chooses the simplest roof that explains the lidar heights inside one footprint.
 import type { Roof } from "../src/city/types.ts";
+import { fold } from "./fold.ts";
 import { area, box, inPoly, meet, union, type Poly, type Pt } from "./geom.ts";
 
-export type Sample = { at: Pt; h: number };
+/** A height reading. `d` is metres to the nearest wall. */
+export type Sample = { at: Pt; h: number; d: number };
 
 const median = (xs: number[]) => {
   const s = [...xs].sort((a, b) => a - b);
@@ -26,7 +28,7 @@ export function wallDistance(p: Pt, polys: Poly[]) {
 export function sample(polys: Poly[], read: (x: number, y: number) => number): Sample[] {
   const pts = polys.flatMap((p) => p[0]);
   const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
-  const all: (Sample & { d: number })[] = [];
+  const all: Sample[] = [];
   for (let x = Math.floor(Math.min(...xs)) + 0.5; x < Math.max(...xs); x++)
     for (let y = Math.floor(Math.min(...ys)) + 0.5; y < Math.max(...ys); y++) {
       if (!polys.some((p) => inPoly([x, y], p))) continue;
@@ -37,13 +39,73 @@ export function sample(polys: Poly[], read: (x: number, y: number) => number): S
   return inner.length >= 6 ? inner : all;
 }
 
+const LOW = 2.4;
+
+/**
+ * Mapped outlines are often a metre or two out, so readings near a wall can be part street.
+ * Work outwards from the middle, carrying on the slope of the roof just inside. A rim reading
+ * well below that line takes the height of the line. A pitched roof runs down to its eaves unharmed.
+ */
+function clean(samples: Sample[]): { rimmed: Sample[]; smooth: Sample[] } {
+  const key = (x: number, y: number) => Math.round(x * 2) * 65536 + Math.round(y * 2);
+  const cells = new Map(samples.map((s) => [key(...s.at), { ...s }]));
+  const around = (s: Sample) => {
+    const out: Sample[] = [];
+    for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {
+      const q = cells.get(key(s.at[0] + i, s.at[1] + j));
+      if (q) out.push(q);
+    }
+    return out;
+  };
+  for (const s of [...cells.values()].sort((a, b) => b.d - a.d)) {
+    if (s.d > 4) continue;
+    const next = around(s).filter((q) => q.d > s.d + 0.3 && q.d <= s.d + 1.3);
+    const far = around(s).filter((q) => q.d > s.d + 1.3);
+    if (next.length < 2) continue;
+    const a = median(next.map((q) => q.h)), b = far.length > 1 ? median(far.map((q) => q.h)) : a;
+    const line = a - Math.max(0, Math.min(1.2, b - a));
+    if (s.h < line - 0.8) s.h = line;
+  }
+  const rimmed = [...cells.values()];
+  // A 5 m median removes vents and railings but keeps steps. It rounds ridges, so the pitched fit does without.
+  return { rimmed, smooth: rimmed.map((s) => ({ ...s, h: median(around(s).map((q) => q.h)) })) };
+}
+
 export function fitRoof(polys: Poly[], samples: Sample[]): { h: number; roof: Roof } | undefined {
-  if (samples.length < 4) return;
-  const hs = samples.map((s) => s.h);
+  // Readings at street level came through a glass roof or down a light well.
+  const solid = samples.filter((s) => s.h > LOW);
+  if (solid.length < 4 || solid.length < samples.length * 0.4) return;
+  const { rimmed, smooth } = clean(solid);
+  samples = smooth;
+  const hs = rimmed.map((s) => s.h);
   const mid = median(hs);
   const flatErr = mean(hs.map((h) => Math.abs(h - mid)));
   if (flatErr < 0.45) return { h: mid, roof: { kind: "flat" } };
-  return pitched(polys, samples, flatErr) ?? stepped(polys, samples) ?? { h: mid, roof: { kind: "flat" } };
+  // A slope can be read from the middle and carried to the eaves, so leave the doubtful rim out.
+  const inner = solid.filter((s) => s.d > 2);
+  const simple = pitched(polys, inner.length > 20 ? inner : rimmed, flatErr);
+  if (simple) return simple;
+  const steps = stepped(polys, samples);
+  if (steps && steps.err < 0.6 && sloping(samples) < 0.4 && steps.layers.length <= 3)
+    return { h: steps.h, roof: steps.layers.length ? { kind: "stepped", layers: steps.layers } : { kind: "flat" } };
+  const f = fold(polys, samples);
+  const rim = f.fold.rim.filter((_, i) => i % 3 === 2);
+  return { h: median(rim), roof: { kind: "folded", ...f.fold } };
+}
+
+/** Share of the roof that slopes like a roof: not level, and not a cliff between two levels. */
+function sloping(samples: Sample[]) {
+  const key = (x: number, y: number) => Math.round(x * 2) * 65536 + Math.round(y * 2);
+  const h = new Map(samples.map((s) => [key(...s.at), s.h]));
+  let slopes = 0, seen = 0;
+  for (const { at: [x, y] } of samples) {
+    const [e, w, n, s] = [h.get(key(x + 1, y)), h.get(key(x - 1, y)), h.get(key(x, y + 1)), h.get(key(x, y - 1))];
+    if (e === undefined || w === undefined || n === undefined || s === undefined) continue;
+    const g = Math.hypot(e - w, n - s) / 2;
+    seen++;
+    if (g > 0.2 && g < 1.5) slopes++;
+  }
+  return seen ? slopes / seen : 0;
 }
 
 function pitched(polys: Poly[], samples: Sample[], flatErr: number) {
@@ -69,7 +131,7 @@ function pitched(polys: Poly[], samples: Sample[], flatErr: number) {
       best = { err, h: ridge - slope * half, roof: { kind: "pitched", at: [nx * c, ny * c], a, half, ridge } };
     }
   }
-  return best && best.err < flatErr * 0.55 && best.h > 1.5 ? { h: best.h, roof: best.roof } : undefined;
+  return best && best.err < flatErr * 0.55 && best.h > LOW ? { h: best.h, roof: best.roof } : undefined;
 }
 
 const CELL = 2;
@@ -86,7 +148,7 @@ function stepped(polys: Poly[], samples: Sample[]) {
   }
   const enough = Math.max(20, whole * 0.04) * (samples.length / whole);
   const levels = groups.filter((g) => g.length > enough).map(median);
-  if (levels.length < 2) return levels.length ? { h: levels[0], roof: { kind: "flat" } as Roof } : undefined;
+  if (!levels.length) return;
 
   const { a } = box(polys.reduce((m, p) => (area([p]) > area([m]) ? p : m))[0]);
   const c = Math.cos(a), s = Math.sin(a);
@@ -118,5 +180,6 @@ function stepped(polys: Poly[], samples: Sample[]) {
     const shape = meet(union(boxes), polys).filter((p) => area([p]) > 20);
     if (shape.length) { layers.push({ h, polys: shape }); below = h; }
   }
-  return { h: levels[0], roof: layers.length ? ({ kind: "stepped", layers } as Roof) : ({ kind: "flat" } as Roof) };
+  const top = (p: Pt) => layers.findLast((l) => l.polys.some((q) => inPoly(p, q)))?.h ?? levels[0];
+  return { h: levels[0], layers, err: mean(samples.map((s) => Math.abs(s.h - top(s.at)))) };
 }

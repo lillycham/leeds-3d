@@ -7,7 +7,11 @@ export type Roof =
   /** Two planes meeting on a ridge through `at`, running along angle `a`; `half` is ridge to eaves. */
   | { kind: "pitched"; at: Pt; a: number; half: number; ridge: number }
   /** Card layers above the main height. */
-  | { kind: "stepped"; layers: { h: number; polys: Poly[] }[] };
+  | { kind: "stepped"; layers: { h: number; polys: Poly[] }[] }
+  | ({ kind: "folded" } & Fold);
+
+/** Facets as x, y, z triples, and the wall tops as pairs of points with the building on the left. */
+export type Fold = { tris: number[]; rim: number[] };
 
 export type Building = {
   id: number;

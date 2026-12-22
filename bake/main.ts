@@ -4,6 +4,7 @@ import { BBOX } from "./area.ts";
 import { area, inPoly, meet, minus, rect, ringArea, trim, union, widen, type Poly, type Pt, type Ring } from "./geom.ts";
 import { fitRoof, sample } from "./heights.ts";
 import { align, raster } from "./lidar.ts";
+import { HEIGHTS } from "./overrides.ts";
 import { toGrid } from "./project.ts";
 import { ARCADES, STREET_WIDTH, YARD_WIDTH } from "./streets.ts";
 import type { Building, City, Roof, Street } from "../src/city/types.ts";
@@ -149,7 +150,7 @@ const buildings: Building[] = kept.map((k) => {
   const seed = (k.id * 2654435761 % 2 ** 32) / 2 ** 32;
   const tagged = num(t.height);
   // Stand-ins until the lidar is here. src says which kind of number each one is.
-  const guess = t.building === "hut" ? 2.6 : k.area < 40 ? 4 : 11 + seed * 5;
+  const guess = HEIGHTS[k.id] ?? (t.building === "hut" ? 2.6 : k.area < 40 ? 4 : 11 + seed * 5);
   const said = tagged ?? (levels ? levels * 3.6 + 0.8 : undefined);
   let h = said ?? guess, src: Building["src"] = tagged ? "tag" : levels ? "levels" : "guess", roof: Roof = { kind: "flat" };
   const polys = minus(k.polys, arcadeCut);
@@ -158,7 +159,7 @@ const buildings: Building[] = kept.map((k) => {
     const base = Math.min(...polys.flatMap((p) => p[0]).map(([x, y]) => terrain(x, y)).filter(Number.isFinite));
     const fit = fitRoof(polys, sample(polys, (x, y) => surface(x, y) - base));
     if (fit && fit.h > 2) {
-      const top = fit.roof.kind === "pitched" ? fit.roof.ridge : fit.roof.kind === "stepped" ? fit.roof.layers.at(-1)!.h : fit.h;
+      const top = highest(fit);
       if (said && Math.abs(top - said) > 6) mismatches.push(`${t.name ?? k.id}: lidar ${top.toFixed(0)} m, map says about ${said.toFixed(0)} m`);
       ({ h, roof } = fit);
       src = "lidar";
@@ -172,6 +173,13 @@ const buildings: Building[] = kept.map((k) => {
     levels, material: t["building:material"], use: t.building ?? "part", seed: r2(seed), roof: tidyRoof(roof),
   } satisfies Building;
 }).filter((b) => b.polys.length);
+
+function highest({ h, roof }: { h: number; roof: Roof }) {
+  if (roof.kind === "pitched") return roof.ridge;
+  if (roof.kind === "stepped") return roof.layers.at(-1)!.h;
+  if (roof.kind === "folded") return roof.tris.reduce((m, v, i) => (i % 3 === 2 && v > m ? v : m), h);
+  return h;
+}
 
 function tidyRoof(r: Roof): Roof {
   if (r.kind === "stepped") return { ...r, layers: r.layers.map((l) => ({ h: r2(l.h), polys: tidy(l.polys) })) };
@@ -213,4 +221,6 @@ const count = (s: string) => buildings.filter((b) => b.src === s).length;
 console.log(`board ${board[2] - board[0]} x ${board[3] - board[1]} m, centre ${ex},${ny}`);
 console.log(`${buildings.length} buildings (${dropped} nested units dropped): ${count("lidar")} from lidar, ${count("tag")} tagged, ${count("levels")} from floors, ${count("guess")} guessed`);
 console.log(`${streets.length} streets, ${arcades.length} arcade pieces, ${yards.length} yards, ${trees.length} trees, ${shops.length} shops`);
+const kinds = Object.entries(Object.groupBy(buildings, (b) => b.roof.kind)).map(([k, v]) => `${v!.length} ${k}`);
+console.log(`roofs: ${kinds.join(", ")}`);
 for (const m of mismatches) console.log("check " + m);

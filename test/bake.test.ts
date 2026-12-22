@@ -46,6 +46,34 @@ test("a roof vent does not make a layer", () => {
   assert.equal(f.roof.kind, "flat");
 });
 
+test("a double gable is folded, and its walls close", () => {
+  const p = [rect(0, 0, 30, 24)];
+  const read = (x: number, y: number) => 12 - 0.8 * Math.abs((y % 12) - 6) + noise(x, y);
+  const f = fitRoof(p, sample(p, read))!;
+  assert.equal(f.roof.kind, "folded");
+  if (f.roof.kind !== "folded") return;
+  let round = 0, covered = 0;
+  const { rim, tris } = f.roof;
+  for (let i = 0; i < rim.length; i += 6) round += Math.hypot(rim[i + 3] - rim[i], rim[i + 4] - rim[i + 1]);
+  for (let i = 0; i < tris.length; i += 9) covered += Math.abs((tris[i + 3] - tris[i]) * (tris[i + 7] - tris[i + 1]) - (tris[i + 4] - tris[i + 1]) * (tris[i + 6] - tris[i])) / 2;
+  assert.ok(Math.abs(round - 108) < 0.5, `walls ${round}`);
+  assert.ok(Math.abs(covered - 720) < 1, `roof ${covered}`);
+  assert.ok(tris.length / 9 < 80, `${tris.length / 9} facets`);
+});
+
+test("an outline drawn 2 m too wide does not make the roof sag", () => {
+  const p = [rect(0, 0, 40, 30)];
+  const f = fitRoof(p, sample(p, (x, y) => (x > 38 ? 4 + (40 - x) : 15) + noise(x, y)))!;
+  assert.equal(f.roof.kind, "flat");
+  assert.ok(Math.abs(f.h - 15) < 0.3, `${f.h}`);
+});
+
+test("glass over part of a building does not pull its roof to the floor", () => {
+  const p = [rect(0, 0, 40, 30)];
+  const f = fitRoof(p, sample(p, (x, y) => (x > 34 ? 0.1 : 15) + noise(x, y)))!;
+  assert.ok(Math.abs(f.h - 15) < 0.5, `${f.h}`);
+});
+
 test("align finds a known shift", () => {
   const ps = [rect(0, 0, 30, 20), rect(50, 10, 70, 45)];
   const read = (x: number, y: number) => (ps.some(([r]) => x - 2 > r[0][0] && x - 2 < r[2][0] && y + 1.5 > r[0][1] && y + 1.5 < r[2][1]) ? 15 : 0);
