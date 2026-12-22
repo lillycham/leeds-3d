@@ -2,9 +2,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { Font } from "three/addons/loaders/FontLoader.js";
+import { buildings } from "../src/city/buildings.ts";
 import { groundHeight } from "../src/city/ground.ts";
 import type { City, Pt } from "../src/city/types.ts";
 import { landmarks } from "../src/landmarks/index.ts";
+import { strike } from "../src/landmarks/thornton.ts";
+import { clashes } from "./clash.ts";
 import { inRing, Walls } from "../src/move/walls.ts";
 
 test("a walker can go up the steps and stand inside both Corn Exchange porches, but not through the wall", () => {
@@ -40,13 +43,14 @@ test("the walker can get to the market's doors and round its corners, but not in
   }
 });
 
-test("the Victoria Quarter can be walked from end to end, columns and all", () => {
+test("the landmark arcades can be walked from end to end, columns and all", () => {
   const city: City = JSON.parse(readFileSync("public/city.json", "utf8"));
   const all = landmarks(city, groundHeight(city), new Font(JSON.parse(readFileSync("public/letters.json", "utf8")).roman));
   const w = new Walls(city, all.flatMap((l) => l.solids));
   const routes: Record<string, Pt[]> = {
     "County Arcade": [[-55, 118.8], [18.82, 105.57], [77, 97.6]],
     "Queen Victoria Street": [[-58, 93.5], [15.65, 82.61], [74, 75.5]],
+    "Thornton's Arcade": [[-142, 149.4], [-62.2, 138.75], [-56, 137.9]],
     "Cross Arcade": [[10.4, 35.5], [15.65, 82.61], [18.82, 105.57]],
   };
   for (const [name, [first, ...rest]] of Object.entries(routes)) {
@@ -57,5 +61,30 @@ test("the Victoria Quarter can be walked from end to end, columns and all", () =
       assert.ok(Math.hypot(at[0] - to[0], at[1] - to[1]) < 1, `${name}: stopped at ${at.map((v) => v.toFixed(1))} on the way to ${to}`);
     }
   }
-  assert.deepEqual(city.arcades.map((a) => a.name).filter((n) => /County|Cross|Victoria/.test(n)), []);
+  assert.deepEqual(city.arcades.map((a) => a.name).filter((n) => /County|Cross|Victoria|Thornton/.test(n)), []);
+});
+
+test("the Ivanhoe clock strikes the quarters, then counts the hour", () => {
+  const count = (h: number, m: number) => {
+    const seen = { quarter: 0, hour: 0 };
+    let down = true;
+    for (let t = 0; t < 60; t += 0.05) {
+      const s = strike(new Date(2026, 0, 1, h, m, 0, t * 1000));
+      if (s.swing > 0.9 && down) { seen[s.quarter ? "quarter" : "hour"]++; down = false; }
+      if (s.swing < 0.1) down = true;
+    }
+    return [seen.quarter, seen.hour];
+  };
+  assert.deepEqual(count(10, 7), [0, 0]);
+  assert.deepEqual(count(10, 15), [1, 0]);
+  assert.deepEqual(count(10, 45), [3, 0]);
+  assert.deepEqual(count(15, 0), [4, 3]);
+  assert.deepEqual(count(0, 0), [4, 12]);
+});
+
+test("no two faces of different colours share a place, which would make them flicker", () => {
+  const city: City = JSON.parse(readFileSync("public/city.json", "utf8")), height = groundHeight(city);
+  const made = landmarks(city, height, new Font(JSON.parse(readFileSync("public/letters.json", "utf8")).roman));
+  const found = clashes([...made.map((l, i) => ({ name: `landmark ${i}`, object: l.group })), { name: "city", object: buildings(city, height) }]);
+  assert.deepEqual(found.filter((c) => c.area > 0.05).map((c) => `${c.area.toFixed(2)} m2 at ${c.at[0].toFixed(1)}, ${(-c.at[2]).toFixed(1)}: ${c.between}`), []);
 });

@@ -115,7 +115,7 @@ function front(a: Pt, b: Pt, bays: Bay[], towerFirst: boolean, towerLast: boolea
   const s0 = from - f.w / 2, s1 = s0 + len;
   // Kept clear of the turrets, whose side windows look out past it.
   run(m.card, f, -f.w / 2 + (towerFirst ? 1 : 0), f.w / 2 - (towerLast ? 1 : 0), [[-1.1, Z.hall - 1], [-1.1, Z.eaves + 0.05], [-11.5, Z.eaves + 0.05], [-11.5, Z.hall - 1]], col.flat);
-  run(m.card, f, s0, s1, [[-0.5, Z.eaves], [-3.9, 21.9], [-4.3, 21.9], [-6.2, Z.eaves]], col.slate, m.ink);
+  run(m.card, f, s0, s1, [[-0.5, Z.eaves + 0.06], [-3.9, 21.9], [-4.3, 21.9], [-6.2, Z.eaves + 0.06]], col.slate, m.ink);
   for (let s = s0 + 0.4; s < s1; s += 0.45) { m.fine.line(at(f, s, 21.9, -4.1), at(f, s, 22.35, -4.1)); m.fine.line(at(f, s - 0.2, 22.1, -4.1), at(f, s + 0.2, 22.1, -4.1)); }
 }
 
@@ -425,14 +425,14 @@ function corner(t1: Pt, a: Frame, d1: number, t2: Pt, b: Frame, d2: number, mid:
         for (const i of fronts) {
           const f = wall(ring[i], ring[(i + 1) % ring.length], base);
           if (f.w > 1.6) shopfront(f, i + k * 2);
-          else face(m.card, f, oblong(-f.w / 2, -2, f.w / 2, Z.shop), [], 0, col.granite);
+          else face(m.card, f, oblong(-f.w / 2, -2, f.w / 2, Z.shop), [], -0.06, col.granite);
           run(m.card, f, -f.w / 2, f.w / 2, [[0, Z.shop - 0.3], [0.3, Z.shop - 0.15], [0.3, H], [-0.3, H]], col.trim, m.ink, false);
           // Balustrade.
           for (let s = -f.w / 2 + 0.15; s < f.w / 2; s += 0.3) drum(m.card, at(f, s, 0, -0.1).slice(0, 2) as Pt, base + H, base + H + 0.7, 0.08, 0.06, col.trim, 6);
           block(m.card, f, oblong(-f.w / 2, H + 0.7, f.w / 2, H + 0.88), -0.25, 0.06, col.trim, true);
           run(m.card, f, -f.w / 2, f.w / 2, [[0.06, H + 0.88], [-0.25, H + 0.88]], col.trim, m.ink, false);
         }
-        m.card.cap([ring], base + H, col.flat);
+        m.card.cap([ring], base + H - 0.03, col.flat);
       });
     },
   };
