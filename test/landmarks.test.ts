@@ -14,7 +14,7 @@ test("a walker can go up the steps and stand inside both Corn Exchange porches, 
   const city: City = JSON.parse(readFileSync("public/city.json", "utf8"));
   const before = city.buildings.length, height = groundHeight(city);
   const corn = landmarks(city, height, new Font(JSON.parse(readFileSync("public/letters.json", "utf8")).roman)).find((l) => l.floors.length)!;
-  assert.equal(city.buildings.length, before - 2);
+  assert.equal(city.buildings.length, before - 3);
   const w = new Walls(city, corn.solids), centre: Pt = [70.99, -163.18];
   const inPorch = ([x, y]: Pt) => corn.floors.filter((f) => inRing(x, y, f.poly[0])).length === 3;
   const reached = [180, 97].map((bearing) => {
@@ -51,6 +51,8 @@ test("the landmark arcades can be walked from end to end, columns and all", () =
     "County Arcade": [[-55, 118.8], [18.82, 105.57], [77, 97.6]],
     "Queen Victoria Street": [[-58, 93.5], [15.65, 82.61], [74, 75.5]],
     "Thornton's Arcade": [[-142, 149.4], [-62.2, 138.75], [-56, 137.9]],
+    "Trinity, Boar Lane to Albion Street": [[-173.5, -140], [-174.5, -121], [-186, -98], [-204, -90.5], [-257, -90.5]],
+    "Trinity, Bielsa Way to Briggate": [[-171, -36], [-171, -92], [-164, -100.7], [-80, -100.7]],
     "Cross Arcade": [[10.4, 35.5], [15.65, 82.61], [18.82, 105.57]],
   };
   for (const [name, [first, ...rest]] of Object.entries(routes)) {

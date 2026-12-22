@@ -35,7 +35,9 @@ sun.castShadow = true;
 sun.shadow.mapSize.set(4096, 4096);
 Object.assign(sun.shadow.camera, { left: -420, right: 420, top: 420, bottom: -420, near: 10, far: 1300 });
 sun.shadow.normalBias = 0.35;
-sun.shadow.radius = 0.75; // three softens edges with per-pixel noise, and a wide radius makes it show
+// three softens shadow edges with per-pixel noise. From above that hides the steps in the edge; at eye level the noise shows.
+const SOFT = 2.5, CRISP = 0.75;
+sun.shadow.radius = SOFT;
 scene.add(sun);
 renderer.shadowMap.autoUpdate = false; // nothing moves, so one shadow render is enough
 renderer.shadowMap.needsUpdate = true;
@@ -87,6 +89,7 @@ function down(x: number, y: number) {
   grab();
   controls.enabled = false;
   near(0.2);
+  sun.shadow.radius = CRISP;
   go.textContent = "Back to model (Esc)";
   go.title = "";
   document.body.classList.add("walking");
@@ -98,6 +101,7 @@ function up() {
   document.exitPointerLock();
   walker.leave(home.pos, home.target, 32, () => {
     controls.enabled = true;
+    sun.shadow.radius = SOFT;
     go.textContent = "Walk";
     go.title = walkHelp;
     ask();

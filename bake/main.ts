@@ -7,6 +7,7 @@ import { align, raster } from "./lidar.ts";
 import { HEIGHTS } from "./overrides.ts";
 import { toGrid } from "./project.ts";
 import { ARCADES, STREET_WIDTH, YARD_WIDTH } from "./streets.ts";
+import { ATRIUM, TO_BRIGGATE } from "../src/landmarks/atrium.ts";
 import type { Building, City, Roof, Street } from "../src/city/types.ts";
 
 type Tags = Record<string, string>;
@@ -126,6 +127,7 @@ for (const el of els) {
   streets.push({ name, kind: t.highway, line, w: ARCADES[name] && roofed ? ARCADES[name].w : width, roofed: !!roofed });
 }
 
+yards.push(TO_BRIGGATE);
 const arcadeCut = arcades.flatMap((a) => widen(a.line, a.w, 1));
 const yardCut = yards.flatMap((y) => widen(y.line, y.w, 1.2));
 
@@ -153,7 +155,7 @@ const buildings: Building[] = kept.map((k) => {
   const guess = HEIGHTS[k.id] ?? (t.building === "hut" ? 2.6 : k.area < 40 ? 4 : 11 + seed * 5);
   const said = tagged ?? (levels ? levels * 3.6 + 0.8 : undefined);
   let h = said ?? guess, src: Building["src"] = tagged ? "tag" : levels ? "levels" : "guess", roof: Roof = { kind: "flat" };
-  const polys = minus(k.polys, arcadeCut);
+  const polys = minus(k.polys, t.name === "Trinity Leeds" ? [...arcadeCut, [ATRIUM]] : arcadeCut);
   if (nudge && t.building !== "hut") {
     // Base is the lowest ground on the outline, so walls always reach the street.
     const base = Math.min(...polys.flatMap((p) => p[0]).map(([x, y]) => terrain(x, y)).filter(Number.isFinite));

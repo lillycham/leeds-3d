@@ -11,7 +11,7 @@ import { Sheet } from "../city/mesh.ts";
 import type { City, Poly, Pt } from "../city/types.ts";
 import { fineInk, glass, ink, paper } from "../paper.ts";
 import type { Landmark } from "./index.ts";
-import { arch, at, Axis, block, disc, drum, face, type Frame, glaze, oblong, outline, type P2, run, sides, turned, wall, words } from "./kit.ts";
+import { arch, at, Axis, beam as bar, block, disc, drum, face, type Frame, glaze, oblong, outline, type P2, run, sides, turned, wall, words } from "./kit.ts";
 
 type Wall = Frame & { w: number };
 
@@ -485,13 +485,7 @@ function street(font: Font) {
   }
 }
 
-/** A white steel member: a thin square bar between two points. */
-function beam(a: number[], b: number[], r = 0.07) {
-  const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(...d) || 1, flat = Math.hypot(d[0], d[1]) || 1;
-  const i = [(-d[1] / flat) * r, (d[0] / flat) * r, 0], j = [(-d[2] * d[0]) / (l * flat) * r, (-d[2] * d[1]) / (l * flat) * r, (flat / l) * r];
-  const c = [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([p, q]) => [i[0] * p + j[0] * q, i[1] * p + j[1] * q, i[2] * p + j[2] * q]);
-  c.forEach((e, k) => { const g = c[(k + 1) % 4], add = (p: number[], q: number[]) => [p[0] + q[0], p[1] + q[1], p[2] + q[2]]; m.card.tri(add(a, e), add(b, g), add(b, e), col.steel); m.card.tri(add(a, e), add(a, g), add(b, g), col.steel); });
-}
+const beam = (a: number[], b: number[]) => bar(m.card, a, b, 0.07, col.steel);
 
 const DYES = ["#2f5fa8", "#3f86b8", "#4f9c8a", "#7fae5a", "#e0b545", "#dd8a3e", "#c85a4a", "#9a5a93"].map((c) => new Color(c));
 /** Slow ribbons of colour, like dyed cloth, broken by a pale thread now and then. */
