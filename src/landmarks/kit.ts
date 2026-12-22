@@ -217,3 +217,26 @@ export function beam(m: Sheet, a: number[], b: number[], r: number, c4: Color) {
   const c = [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([p, q]) => [i[0] * p + j[0] * q, i[1] * p + j[1] * q, i[2] * p + j[2] * q]);
   c.forEach((e, k) => { const g = c[(k + 1) % 4], add = (p: number[], q: number[]) => [p[0] + q[0], p[1] + q[1], p[2] + q[2]]; m.tri(add(a, e), add(b, g), add(b, e), c4); m.tri(add(a, e), add(a, g), add(b, g), c4); });
 }
+
+/** A line on the plan, measured by length. Anything set out along it bends round its corners. Outside is on the right. */
+export class Path {
+  pts: Pt[]; length: number;
+  private sum: number[] = [0];
+  constructor(pts: Pt[], closed = false) {
+    this.pts = closed ? [...pts, pts[0]] : pts;
+    for (let i = 1; i < this.pts.length; i++) this.sum.push(this.sum[i - 1] + Math.hypot(this.pts[i][0] - this.pts[i - 1][0], this.pts[i][1] - this.pts[i - 1][1]));
+    this.length = this.sum.at(-1)!;
+  }
+  /** The point at length s, moved d outwards. */
+  at(s: number, d = 0): Pt {
+    const t = Math.max(0, Math.min(this.length, s));
+    let i = 1;
+    while (i < this.sum.length - 1 && this.sum[i] < t) i++;
+    const [a, b] = [this.pts[i - 1], this.pts[i]], l = this.sum[i] - this.sum[i - 1] || 1, k = (t - this.sum[i - 1]) / l;
+    return [a[0] + (b[0] - a[0]) * k + ((b[1] - a[1]) / l) * d, a[1] + (b[1] - a[1]) * k - ((b[0] - a[0]) / l) * d];
+  }
+  /** The flat piece of wall between two lengths. */
+  wall(s0: number, s1: number, z: number, d = 0) { return wall(this.at(s0, d), this.at(s1, d), z); }
+  /** The whole line, moved out by d, with a point every so often. */
+  offset(d: number, step = 2): Pt[] { const n = Math.max(2, Math.ceil(this.length / step)); return Array.from({ length: n + 1 }, (_, i) => this.at((i / n) * this.length, d)); }
+}

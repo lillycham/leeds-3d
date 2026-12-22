@@ -4,6 +4,7 @@ import type { Height } from "../city/ground.ts";
 import type { Building, City, Poly } from "../city/types.ts";
 import { church } from "./church.ts";
 import { cornExchange } from "./corn.ts";
+import { johnLewis, victoriaGate } from "./gate.ts";
 import { market } from "./market.ts";
 import { ARCADES as GLAZED, quarter } from "./quarter.ts";
 import { thornton } from "./thornton.ts";
@@ -26,6 +27,8 @@ const MODELS: Record<string, (b: Building, height: Height, roman: Font) => Landm
   "Corn Exchange": cornExchange,
   "1904 Hall": market,
   "Holy Trinity Church": church,
+  "John Lewis": johnLewis,
+  "Victoria Gate": victoriaGate,
 };
 
 /** Takes the buildings and arcade roofs we have a proper model for out of the city, and returns those models. */
