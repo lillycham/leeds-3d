@@ -1,11 +1,14 @@
 import { Color, Group, LineSegments, Mesh } from "three";
 import { card, glass, ink, paper } from "../paper.ts";
 import type { Height } from "./ground.ts";
+import { distance } from "./line.ts";
 import { Sheet, split } from "./mesh.ts";
 import type { Building, City, Fold, Pt } from "./types.ts";
 
-/** Clear height of a yard passing under a building. */
-const PASSAGE = 3.2;
+/** Headroom where a yard passes under a building, measured from the highest ground in the yard. */
+const HEADROOM = 2.9;
+/** Walls start a little below ground, so a slope never shows a gap. */
+const SUNK = 1;
 
 export function buildings(city: City, height: Height): Group {
   const s = new Sheet();
@@ -18,10 +21,13 @@ export function buildings(city: City, height: Height): Group {
 function build(s: Sheet, b: Building, height: Height) {
   const look = card(b), wall = new Color(look.wall), roof = new Color(look.roof);
   const base = Math.min(...b.polys.flatMap((p) => p[0]).map(([x, y]) => height(x, y)));
-  let from = base;
+  let from = base - SUNK;
   if (b.low) {
-    from = base + PASSAGE;
-    for (const p of b.low) s.walls(p, base, from, wall);
+    // Corners the cut added are the mouths of the yard.
+    const old = new Set(b.polys.flat(2).map(String));
+    const mouths = b.low.flat(2).filter((p) => !old.has(String(p)));
+    from = Math.min(base + b.h - 0.5, Math.max(...mouths.map(([x, y]) => height(x, y)), base) + HEADROOM);
+    for (const p of b.low) s.walls(p, base - SUNK, from, wall);
     for (const p of b.polys) s.cap(p, from, wall, true);
   }
   const top = base + b.h, r = b.roof;
@@ -90,6 +96,8 @@ function folded(s: Sheet, r: Fold, base: number, from: number, wall: Color, roof
 export function arcades(city: City, height: Height): Group {
   const s = new Sheet(), col = new Color("#fff");
   for (const { line, w, h } of city.arcades) {
+    // Where two meet, the wider roof runs through and the narrower one stops at its edge.
+    const wider = city.arcades.filter((o) => o.w > w);
     const side = line.map((p, i): Pt => {
       const a = line[Math.max(0, i - 1)], b = line[Math.min(line.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
       return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l];
@@ -104,6 +112,8 @@ export function arcades(city: City, height: Height): Group {
       let prev = row(a, side[i - 1]);
       for (let j = 1; j <= k; j++) {
         const next = row(mix(a, b, j / k), mix(side[i - 1], side[i], j / k));
+        const mid = mix(a, b, (j - 0.5) / k);
+        if (wider.some((o) => distance(mid, o.line) < o.w / 2)) { prev = next; continue; }
         for (const e of [0, 1]) {
           s.tri(prev[e], next[e], next[e + 1], col);
           s.tri(prev[e], next[e + 1], prev[e + 1], col);

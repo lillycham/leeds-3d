@@ -3,3 +3,11 @@ body { margin: 0; overflow: hidden; }
 #view { display: block; width: 100vw; height: 100vh; outline: none; touch-action: none; }
 footer { position: fixed; left: 14px; bottom: 10px; }
 a { color: inherit; }
+#go { position: fixed; right: 14px; bottom: 12px; padding: 5px 12px; font: inherit; font-size: 15px; color: inherit; background: #faf5e4; border: 1px solid #a5967f; border-radius: 3px; cursor: pointer; }
+#go:hover { background: #fffdf2; }
+#go:focus-visible, a:focus-visible { outline: 2px solid #5b4f3e; outline-offset: 2px; }
+#place { position: fixed; left: 50%; top: 14px; translate: -50% 0; font-size: 20px; font-style: italic; }
+#place:empty { display: none; }
+.walking #view { cursor: grab; }
+.walking #view:active { cursor: grabbing; }
+.walking #place { padding: 2px 14px; background: #faf5e4; border: 1px solid #a5967f; border-radius: 3px; }

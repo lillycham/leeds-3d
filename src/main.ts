@@ -1,9 +1,11 @@
-import { Color, DirectionalLight, HemisphereLight, PerspectiveCamera, Scene, WebGLRenderer } from "three";
+import { Color, DirectionalLight, HemisphereLight, PerspectiveCamera, Raycaster, Scene, Vector2, Vector3, WebGLRenderer } from "three";
 import { MapControls } from "three/addons/controls/MapControls.js";
 import { arcades, buildings } from "./city/buildings.ts";
 import { ground, groundHeight } from "./city/ground.ts";
 import { trees } from "./city/trees.ts";
 import type { City } from "./city/types.ts";
+import { Walker } from "./move/walker.ts";
+import { Walls } from "./move/walls.ts";
 import { DESK } from "./paper.ts";
 
 const canvas = document.querySelector<HTMLCanvasElement>("#view")!;
@@ -17,7 +19,8 @@ const scene = new Scene();
 scene.background = new Color(DESK);
 
 const height = groundHeight(city);
-scene.add(ground(city, height, renderer.capabilities.getMaxAnisotropy()), buildings(city, height), arcades(city, height), trees(city, height));
+const solid = [ground(city, height, renderer.capabilities.getMaxAnisotropy()), buildings(city, height)];
+scene.add(...solid, arcades(city, height), trees(city, height));
 
 // Low sun from the west, so shadows fall across the streets. Up-facing card in the sun comes out at its own colour.
 scene.add(new HemisphereLight("#fffdf8", "#eee6d8", 1.95));
@@ -45,13 +48,66 @@ let asked = false;
 function ask() {
   if (asked) return;
   asked = true;
-  requestAnimationFrame(() => {
+  requestAnimationFrame((now) => {
     asked = false;
-    controls.update(); // fires "change", and so asks again, while damping settles
+    if (walker.mode === "off") controls.update(); // fires "change", and so asks again, while damping settles
+    else if (walker.step(now)) ask();
+    if (walker.mode === "walking") place.textContent = walker.street;
     renderer.render(scene, camera);
   });
 }
 controls.addEventListener("change", ask);
+
+const go = document.querySelector<HTMLButtonElement>("#go")!;
+const place = document.querySelector<HTMLElement>("#place")!;
+const walker = new Walker(camera, canvas, city, new Walls(city), height, ask);
+const home = { pos: new Vector3(), target: new Vector3() };
+
+function down(x: number, y: number) {
+  home.pos.copy(camera.position);
+  home.target.copy(controls.target);
+  if (!walker.drop([x, y], ask)) return;
+  controls.enabled = false;
+  near(0.08);
+  go.textContent = "Back to model";
+  go.title = "Esc";
+  document.body.classList.add("walking");
+}
+function up() {
+  if (walker.mode !== "walking") return;
+  place.textContent = "";
+  document.body.classList.remove("walking");
+  walker.leave(home.pos, home.target, 32, () => {
+    near(1);
+    controls.enabled = true;
+    go.textContent = "Walk";
+    go.title = walkHelp;
+    ask();
+  });
+}
+function near(d: number) {
+  camera.near = d;
+  camera.updateProjectionMatrix();
+}
+const walkHelp = go.title;
+go.addEventListener("click", () => {
+  go.blur(); // or the space bar would press it again
+  if (walker.mode === "off") down(controls.target.x, -controls.target.z);
+  else up();
+});
+addEventListener("keydown", (e) => { if (e.key === "Escape") up(); });
+
+// A click drops you in. A drag moves the model.
+let press: { x: number; y: number } | undefined;
+canvas.addEventListener("pointerdown", (e) => { press = e.button === 0 && walker.mode === "off" ? { x: e.clientX, y: e.clientY } : undefined; });
+canvas.addEventListener("pointerup", (e) => {
+  if (!press || Math.hypot(e.clientX - press.x, e.clientY - press.y) > 5) return;
+  const ray = new Raycaster();
+  ray.setFromCamera(new Vector2((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2), camera);
+  const p = ray.intersectObjects(solid).find((h) => "isMesh" in h.object)?.point;
+  const [x0, y0, x1, y1] = city.board;
+  if (p && p.x > x0 && p.x < x1 && -p.z > y0 && -p.z < y1) down(p.x, -p.z);
+});
 
 function fit() {
   renderer.setSize(innerWidth, innerHeight, false);
@@ -64,4 +120,4 @@ fit();
 // Start far enough back to see the whole board, whatever the window shape.
 camera.position.set(-0.32, 0.66, 0.68).normalize().multiplyScalar(980 / Math.min(1, camera.aspect * 0.8)).add(controls.target);
 ask();
-if (import.meta.env.DEV) Object.assign(window, { view: { renderer, scene, camera, controls, ask } });
+if (import.meta.env.DEV) Object.assign(window, { view: { renderer, scene, camera, controls, ask, walker, down } });
