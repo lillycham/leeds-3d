@@ -34,6 +34,9 @@ export const oblong = (s0: number, z0: number, s1: number, z1: number): P2[] => 
 /** A flat face with holes, facing out (or in, with `back`). */
 export function face(m: Sheet, f: Frame, outer: P2[], holes: P2[][], d: number, col: Color, back = false) {
   const v = (r: P2[]) => r.map(([s, z]) => new Vector2(s, z));
+  // Letters repeat their first point at the end. three drops it, which would put the numbers of all later points out by one.
+  const open = (r: P2[]) => (r.length > 3 && Math.hypot(r[0][0] - r.at(-1)![0], r[0][1] - r.at(-1)![1]) < 1e-9 ? r.slice(0, -1) : r);
+  [outer, holes] = [open(outer), holes.map(open)];
   const pts = [outer, ...holes].flat();
   for (const [i, j, k] of ShapeUtils.triangulateShape(v(outer), holes.map(v))) {
     const [a, b, c] = [i, j, k].map((q) => pts[q]);
