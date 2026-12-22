@@ -1,14 +1,14 @@
 // Leeds Corn Exchange, Cuthbert Brodrick, 1861-63.
 // Plan and heights come from the map and the lidar. Its parts follow photographs and the listing.
 // Guessed: the number of bays (48, from spacing in photos), the porch arches (5) and the chimneys (8).
-import { Color, Group, LineSegments, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, type PerspectiveCamera, Vector3 } from "three";
+import { Color, Group, LineSegments, Mesh, type PerspectiveCamera, Vector3 } from "three";
 import type { Font } from "three/addons/loaders/FontLoader.js";
 import type { Height } from "../city/ground.ts";
 import { Sheet } from "../city/mesh.ts";
 import type { Building, Poly, Pt } from "../city/types.ts";
 import { fineInk, glass, ink, paper } from "../paper.ts";
 import type { Landmark } from "./index.ts";
-import { arch, at, block, diamond, disc, drum, face, type Frame, oblong, outline, type P2, type Ring, sides, skin, wall } from "./kit.ts";
+import { arch, at, block, clockHands, diamond, disc, drum, face, type Frame, oblong, outline, type P2, type Ring, sides, skin, wall } from "./kit.ts";
 
 const BAYS = 48;
 const CENTRE: Pt = [70.99, -163.18], LONG = 27, SHORT = 20.66, TURN = -0.505;
@@ -112,7 +112,7 @@ export function cornExchange(_: Building, height: Height, roman: Font): Landmark
   }
 
   for (const b of [west, north, arms]) crest(m, line, fine, bays[b], b === west);
-  const clock = hands(bays[west]);
+  const clock = clockHands(bays[west], Z.parapet + 1.4, 0.25, 1);
   g.add(clock.group);
 
   inscription(fine, m, roman, bays, arms);
@@ -223,25 +223,6 @@ function crest(m: Sheet, line: Sheet, fine: Sheet, f: Frame, clock: boolean) {
   }
 }
 
-/** Clock hands that tell the real time. */
-function hands(f: Frame) {
-  const group = new Group(), black = new MeshBasicMaterial({ color: "#4a4036" });
-  const hand = (l: number, w: number) => new Mesh(new PlaneGeometry(w, l).translate(0, l * 0.42, 0), black);
-  const hour = hand(0.52, 0.1), minute = hand(0.82, 0.07);
-  minute.position.z = 0.01;
-  group.add(hour, minute);
-  const p = at(f, 0, Z.parapet + 1.4, 0.25);
-  group.applyMatrix4(new Matrix4().makeBasis(new Vector3(f.t[0], 0, -f.t[1]), new Vector3(0, 1, 0), new Vector3(f.n[0], 0, -f.n[1])).setPosition(p[0], p[2], -p[1]));
-  return {
-    group,
-    set(now: Date) {
-      const t = now.getMinutes() / 60;
-      minute.rotation.z = -t * 2 * Math.PI;
-      hour.rotation.z = -(((now.getHours() % 12) + t) / 12) * 2 * Math.PI;
-    },
-  };
-}
-
 // The words sit in the frieze between the arms and the clock. Seen from outside, bays run left to right.
 const WORDS = "CORN EXCHANGE", SPAN = 3;
 const firstBay = (arms: number) => arms + Math.floor((BAYS - arms - SPAN) / 2);
@@ -272,9 +253,9 @@ function porch(m: Sheet, line: Sheet, f: Frame, solids: Poly[], floors: Landmark
   const post = (q: number) => turn.map((a) => bend(a, q));
 
   for (let i = 0; i < arches; i++) {
-    const out = wall(bend(turn[i], r), bend(turn[i + 1], r), f.z), w = out.w / 2, hole = arch(0, half, floor, spring);
-    face(m, out, oblong(-w, floor, w, top), [hole], 0, col.stone);
-    face(m, out, oblong(-w, floor, w, top), [hole], -0.45, col.stone, true);
+    const out = wall(bend(turn[i], r), bend(turn[i + 1], r), f.z), w = out.w / 2, hole = arch(0, half, floor - 0.03, spring); // its sill lies under the floor
+    face(m, out, oblong(-w, floor - 0.1, w, top), [hole], 0, col.stone);
+    face(m, out, oblong(-w, floor - 0.1, w, top), [hole], -0.45, col.stone, true);
     sides(m, out, hole, -0.45, 0, col.trim, true);
     outline(line, out, hole, 0.01);
     outline(line, out, arch(0, half + 0.22, spring, spring).slice(2), 0.01, false);

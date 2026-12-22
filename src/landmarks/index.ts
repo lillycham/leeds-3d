@@ -5,6 +5,7 @@ import type { Building, City, Poly } from "../city/types.ts";
 import { cornExchange } from "./corn.ts";
 import { market } from "./market.ts";
 import { ARCADES as GLAZED, quarter } from "./quarter.ts";
+import { thornton } from "./thornton.ts";
 
 export type Landmark = {
   group: Group;
@@ -12,11 +13,12 @@ export type Landmark = {
   solids: Poly[];
   /** Raised places a walker can stand. */
   floors: { poly: Poly; z: number }[];
-  update(camera: PerspectiveCamera, now: Date): void;
+  /** Called before each frame. True asks for another frame, because something is moving. */
+  update(camera: PerspectiveCamera, now: Date): boolean | void;
 };
 
 /** Arcades with a floor of their own, which a painted name would spoil. */
-export const FLOORED = GLAZED;
+export const FLOORED = [...GLAZED, "Thornton's Arcade"];
 
 const MODELS: Record<string, (b: Building, height: Height, roman: Font) => Landmark> = {
   "Corn Exchange": cornExchange,
@@ -31,7 +33,7 @@ export function landmarks(city: City, height: Height, roman: Font): Landmark[] {
     if (model) made.push(model(b, height, roman));
     return !model;
   });
-  made.push(quarter(city, height, roman));
-  city.arcades = city.arcades.filter((a) => !GLAZED.includes(a.name));
+  made.push(quarter(city, height, roman), thornton(city, height, roman));
+  city.arcades = city.arcades.filter((a) => !FLOORED.includes(a.name));
   return made;
 }

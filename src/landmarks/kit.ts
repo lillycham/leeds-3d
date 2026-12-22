@@ -1,4 +1,4 @@
-import { Color, ShapeUtils, Vector2 } from "three";
+import { Color, Group, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, ShapeUtils, Vector2, Vector3 } from "three";
 import type { Font } from "three/addons/loaders/FontLoader.js";
 import type { Sheet } from "../city/mesh.ts";
 import type { Pt } from "../city/types.ts";
@@ -165,4 +165,47 @@ export function words(m: Sheet, f: Frame, font: Font, text: string, size: number
     }
     x += g.wide;
   }
+}
+
+/** The middle line of an arcade: s runs along it, o across it to the left. */
+export class Axis {
+  a: Pt; u: Pt; length: number; h: number;
+  constructor(a: Pt, b: Pt, width: number) {
+    this.a = a;
+    this.length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    this.u = [(b[0] - a[0]) / this.length, (b[1] - a[1]) / this.length];
+    this.h = width / 2 - 0.2; // clear of the building walls, which are not quite straight
+  }
+  p(s: number, o: number): Pt { return [this.a[0] + this.u[0] * s - this.u[1] * o, this.a[1] + this.u[1] * s + this.u[0] * o]; }
+  /** Side walls, facing in. */
+  side(s0: number, s1: number, left: boolean, z: number, inset = 0): Frame & { w: number } {
+    const o = this.h - inset;
+    return left ? wall(this.p(s0, o), this.p(s1, o), z) : wall(this.p(s1, -o), this.p(s0, -o), z);
+  }
+  /** A slice straight across, facing along the arcade. */
+  slice(s: number, z: number, back = false): Frame & { w: number } { return back ? wall(this.p(s, this.h), this.p(s, -this.h), z) : wall(this.p(s, -this.h), this.p(s, this.h), z); }
+}
+
+/** An empty group standing on a wall: x along it, y up, z out. For parts that move. */
+export function place(f: Frame, s: number, z: number, d: number): Group {
+  const p = at(f, s, z, d), g = new Group();
+  g.applyMatrix4(new Matrix4().makeBasis(new Vector3(f.t[0], 0, -f.t[1]), new Vector3(0, 1, 0), new Vector3(f.n[0], 0, -f.n[1])).setPosition(p[0], p[2], -p[1]));
+  return g;
+}
+
+/** Clock hands that tell the real time, for a dial of radius r centred at height z. */
+export function clockHands(f: Frame, z: number, d: number, r: number) {
+  const group = place(f, 0, z, d), black = new MeshBasicMaterial({ color: "#4a4036" });
+  const hand = (l: number, w: number) => new Mesh(new PlaneGeometry(w * r, l * r).translate(0, l * r * 0.42, 0), black);
+  const hour = hand(0.52, 0.1), minute = hand(0.82, 0.07);
+  minute.position.z = 0.01;
+  group.add(hour, minute);
+  return {
+    group,
+    set(now: Date) {
+      const t = now.getMinutes() / 60;
+      minute.rotation.z = -t * 2 * Math.PI;
+      hour.rotation.z = -(((now.getHours() % 12) + t) / 12) * 2 * Math.PI;
+    },
+  };
 }

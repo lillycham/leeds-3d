@@ -11,7 +11,7 @@ import { Sheet } from "../city/mesh.ts";
 import type { City, Poly, Pt } from "../city/types.ts";
 import { fineInk, glass, ink, paper } from "../paper.ts";
 import type { Landmark } from "./index.ts";
-import { arch, at, block, disc, drum, face, type Frame, glaze, oblong, outline, type P2, run, sides, turned, wall, words } from "./kit.ts";
+import { arch, at, Axis, block, disc, drum, face, type Frame, glaze, oblong, outline, type P2, run, sides, turned, wall, words } from "./kit.ts";
 
 type Wall = Frame & { w: number };
 
@@ -71,25 +71,6 @@ export function quarter(city: City, height: Height, roman: Font): Landmark {
       detail.visible = spots.some((p) => camera.position.distanceTo(p) < reach);
     },
   };
-}
-
-/** The middle line of an arcade: s runs along it, o across it to the left. */
-class Axis {
-  a: Pt; u: Pt; length: number; h: number;
-  constructor(a: Pt, b: Pt, width: number) {
-    this.a = a;
-    this.length = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    this.u = [(b[0] - a[0]) / this.length, (b[1] - a[1]) / this.length];
-    this.h = width / 2 - 0.06; // just clear of the building walls
-  }
-  p(s: number, o: number): Pt { return [this.a[0] + this.u[0] * s - this.u[1] * o, this.a[1] + this.u[1] * s + this.u[0] * o]; }
-  /** Side walls, facing in. */
-  side(s0: number, s1: number, left: boolean, z: number, inset = 0): Wall {
-    const o = this.h - inset;
-    return left ? wall(this.p(s0, o), this.p(s1, o), z) : wall(this.p(s1, -o), this.p(s0, -o), z);
-  }
-  /** A slice straight across, facing along the arcade. */
-  slice(s: number, z: number, back = false): Wall { return back ? wall(this.p(s, this.h), this.p(s, -this.h), z) : wall(this.p(s, -this.h), this.p(s, this.h), z); }
 }
 
 const SPRING = 8, RISE = 3.55, BALCONY = 4.35;
@@ -208,22 +189,15 @@ function column(p: Pt, z: number) {
   for (let k = 0; k < 3; k++) { const a = k * 2.1 + p[0]; m.fine.line([p[0] + 0.19 * Math.cos(a), p[1] + 0.19 * Math.sin(a), z + 0.9 + k * 0.6], [p[0] + 0.185 * Math.cos(a + 0.7), p[1] + 0.185 * Math.sin(a + 0.7), z + 1.5 + k * 0.6]); }
 }
 
-/** Terrazzo with tiled borders. It follows the slope of the ground. */
-function floor(x: Axis, a: number, b: number) {
-  const H = x.h - 0.45, strip = (o0: number, o1: number, s0: number, s1: number, c: Color, up: number) => {
-    const n = 2;
-    for (let k = 0; k < n; k++) {
-      const [s, t] = [s0 + ((s1 - s0) * k) / n, s0 + ((s1 - s0) * (k + 1)) / n];
-      const q = ([[s, o0], [t, o0], [t, o1], [s, o1]] as const).map(([p, o]) => { const e = x.p(p, o); return [...e, ground(...e) + up]; });
-      m.card.tri(q[0], q[1], q[2], c); m.card.tri(q[0], q[2], q[3], c);
-    }
-  };
-  strip(-H, H, a, b, col.floor, 0.12);
-  for (const sg of [-1, 1]) {
-    strip(Math.min(sg * H, sg * (H - 0.35)), Math.max(sg * H, sg * (H - 0.35)), a, b, col.red, 0.13);
-    strip(Math.min(sg * (H - 0.35), sg * (H - 0.5)), Math.max(sg * (H - 0.35), sg * (H - 0.5)), a, b, col.blue, 0.13);
+/** Terrazzo with tiled borders, following the slope. The tiles lie edge to edge: laid over each other, they would flicker. */
+function floor(x: Axis, a: number, b: number, up = 0.12) {
+  const H = x.h - 0.45, across = [-H, -H + 0.35, -H + 0.5, H - 0.5, H - 0.35, H], along = [a, a + 0.18, (a + b) / 2, b];
+  const p = (s: number, o: number) => { const e = x.p(s, o); return [...e, ground(...e) + up]; };
+  for (let i = 0; i < along.length - 1; i++) for (let j = 0; j < across.length - 1; j++) {
+    const c = j === 0 || j === 4 ? col.red : j === 1 || j === 3 ? col.blue : i === 0 ? col.red : col.floor;
+    const [s, t, o, r] = [along[i], along[i + 1], across[j], across[j + 1]];
+    m.card.tri(p(s, o), p(t, o), p(t, r), c); m.card.tri(p(s, o), p(t, r), p(s, r), c);
   }
-  strip(-H + 0.5, H - 0.5, a, a + 0.18, col.red, 0.132);
 }
 
 /** A glass dome on a painted drum, over a bay as long as it is wide. */
@@ -233,11 +207,11 @@ function dome(x: Axis, s: number, crown: number, junction = false) {
     if (junction && !left) continue; // Cross Arcade comes in on this side
     bay(x.side(a, b, left, z), 0);
   }
-  floor(x, s - L, s + L);
+  floor(x, s - L, s + L, junction ? 0.1 : 0.12); // a touch lower at the crossing, where three floors meet
   if (junction) {
     for (const e of [-1, 1]) { // the corners either side of the opening
       const a = e < 0 ? s - L : s + 3.72, f = x.side(a, a + 0.28, false, z);
-      face(m.card, f, oblong(-0.14, -0.6, 0.14, SPRING), [], 0, col.cream);
+      face(m.card, f, oblong(-0.14, -0.6, 0.14, SPRING), [], 0.03, col.cream);
       column(x.p(s + e * 3.86, -H + 0.5), z);
     }
   }
@@ -291,8 +265,11 @@ function dome(x: Axis, s: number, crown: number, junction = false) {
   lamp(x, s, z, crown);
   if (junction) { // the round mosaic under the middle dome
     const paint: [number, Color][] = [[2.5, col.blue], [2.3, col.floor], [1.9, col.red], [1.7, col.floor], [1.1, col.green], [0.9, col.mosaic], [0.35, col.cream]];
-    paint.forEach(([r, k], i) => { const pts = Array.from({ length: 28 }, (_, j): Pt => [c[0] + r * Math.cos((j / 14) * Math.PI), c[1] + r * Math.sin((j / 14) * Math.PI)]); m.card.cap([pts], ([a, b]) => ground(a, b) + 0.14 + i * 0.004, k); });
-    for (let k = 0; k < 16; k++) { const a = (k / 8) * Math.PI, e = (r: number) => { const q: Pt = [c[0] + r * Math.cos(a), c[1] + r * Math.sin(a)]; return [...q, ground(...q) + 0.175]; }; m.fine.line(e(0.35), e(1.7)); }
+    // One flat plane for all of it, tilted with the floor, so the rings cannot cut through each other.
+    const g0 = ground(...c), gx = (ground(c[0] + 2.5, c[1]) - ground(c[0] - 2.5, c[1])) / 5, gy = (ground(c[0], c[1] + 2.5) - ground(c[0], c[1] - 2.5)) / 5;
+    const plane = (a: number, b: number) => g0 + (a - c[0]) * gx + (b - c[1]) * gy + 0.17;
+    paint.forEach(([r, k], i) => { const pts = Array.from({ length: 28 }, (_, j): Pt => [c[0] + r * Math.cos((j / 14) * Math.PI), c[1] + r * Math.sin((j / 14) * Math.PI)]); m.card.cap([pts], ([a, b]) => plane(a, b) + i * 0.008, k); });
+    for (let k = 0; k < 16; k++) { const a = (k / 8) * Math.PI, e = (r: number) => { const q: Pt = [c[0] + r * Math.cos(a), c[1] + r * Math.sin(a)]; return [...q, plane(...q) + 0.06]; }; m.fine.line(e(0.35), e(1.7)); }
   }
 }
 
@@ -303,7 +280,7 @@ function gate(x: Axis, s0: number, s1: number, name: string, font: Font) {
   const [first] = ends[0];
   // The way through: straight walls and a round vault.
   sides(m.card, first, hole, -len, 0, col.cream, true);
-  block(m.card, first, oblong(-W, 6.7, W, top), -len + 0.03, -0.03, col.brick, true);
+  block(m.card, first, oblong(-W, 6.7, W, top - 0.05), -len + 0.03, -0.03, col.brick, true);
   run(m.card, first, -W, W, [[0, top], [-len, top]], col.slate, m.ink, false);
   floor2(x, s0, s1);
 
@@ -393,7 +370,7 @@ function fronts(city: City) {
 }
 
 function shopBay(f: Wall, i: number, n: number) {
-  const w = f.w / 2, D = 0.33, o: Wall = { ...f, o: at(f, 0, 0, D).slice(0, 2) as Pt }, top = 11.35;
+  const w = f.w / 2, D = 0.45, o: Wall = { ...f, o: at(f, 0, 0, D).slice(0, 2) as Pt }, top = 11.35;
   const tint = { trim: col.terra, pane: col.pane, sash: col.sash };
   face(m.card, o, oblong(-w, -3, w, 0.5), [], 0, col.dark);
   face(m.card, o, oblong(-w, 0.4, w, 4.5), [], -0.05, col.dark);
@@ -427,7 +404,7 @@ function shopBay(f: Wall, i: number, n: number) {
   run(m.card, o, -w, w, [[0, 7.95], [0.07, 8.0], [0.07, 8.36], [0.16, 8.42], [0, 8.5]], col.terra, m.ink, false);
   for (const s of [-w + 0.14, w - 0.14]) if (f.w > 2.6) block(m.card, o, oblong(s - 0.14, 4.68, s + 0.14, top), 0, 0.09, col.terra);
   cornice(o, -w, w, top);
-  run(m.card, o, -w, w, [[0, 12], [-0.5, 12], [-0.5, 9]], col.terra, undefined, false);
+  run(m.card, o, -w, w, [[0, 12], [-0.65, 12], [-0.65, 9]], col.terra, undefined, false);
   if (f.w > 2.6) {
     if (n < 3 ? i === 0 : i % 3 === 1) gable(o, 0, 12, Math.min(2.4, w - 0.1), 0.95);
     else { for (let s = -w + 0.2; s < w; s += 0.36) drum(m.card, at(o, s, 0, -0.05).slice(0, 2) as Pt, f.z + 12, f.z + 12.6, 0.09, 0.07, col.terra, 6); block(m.card, o, oblong(-w, 12.6, w, 12.78), -0.2, 0.08, col.terra, true); run(m.card, o, -w, w, [[0.08, 12.78], [-0.2, 12.78]], col.terra, m.ink, false); }
@@ -483,7 +460,7 @@ function street(font: Font) {
           const p = [h(u / U, o(v), y(v)), h((u + 1) / U, o(v), y(v)), h((u + 1) / U, o(v + 1), y(v + 1)), h(u / U, o(v + 1), y(v + 1))];
           m.stained.tri(p[0], p[1], p[2], c); m.stained.tri(p[0], p[2], p[3], c);
           m.fine.line(p[0], p[1]); m.fine.line(p[1], p[2]);
-          const down = p.map(([r, t]) => [r, t, ground(r, t) + 0.1]);
+          const down = p.map(([r, t]) => [r, t, ground(r, t) + 0.14]);
           const [d0, d1, d2, d3] = sg > 0 ? [down[0], down[3], down[2], down[1]] : down;
           m.pools.tri(d0, d1, d2, c); m.pools.tri(d0, d2, d3, c);
         }

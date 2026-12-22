@@ -1,4 +1,4 @@
-import { Color, DirectionalLight, HemisphereLight, type Object3D, PerspectiveCamera, Raycaster, Scene, Vector2, Vector3, WebGLRenderer } from "three";
+import { Box3, Color, DirectionalLight, HemisphereLight, type Object3D, PerspectiveCamera, Raycaster, Scene, Vector2, Vector3, WebGLRenderer } from "three";
 import { MapControls } from "three/addons/controls/MapControls.js";
 import { Font, type FontData } from "three/addons/loaders/FontLoader.js";
 import { arcades, buildings } from "./city/buildings.ts";
@@ -35,11 +35,12 @@ sun.castShadow = true;
 sun.shadow.mapSize.set(4096, 4096);
 Object.assign(sun.shadow.camera, { left: -420, right: 420, top: 420, bottom: -420, near: 10, far: 1300 });
 sun.shadow.normalBias = 0.35;
-sun.shadow.radius = 3;
+sun.shadow.radius = 0.75; // three softens edges with per-pixel noise, and a wide radius makes it show
 scene.add(sun);
 renderer.shadowMap.autoUpdate = false; // nothing moves, so one shadow render is enough
 renderer.shadowMap.needsUpdate = true;
 
+const roofs = new Box3().setFromObject(scene).max.y;
 const camera = new PerspectiveCamera(32, 1, 1, 4000);
 const controls = new MapControls(camera, canvas);
 controls.target.set(0, 0, 10);
@@ -55,12 +56,19 @@ function ask() {
   asked = true;
   requestAnimationFrame((now) => {
     asked = false;
-    if (walker.mode === "off") controls.update(); // fires "change", and so asks again, while damping settles
+    if (walker.mode === "off") {
+      controls.update(); // fires "change", and so asks again, while damping settles
+      // Nothing is nearer than the tallest roof below, so move the near plane out. Depth precision depends on it.
+      const n = Math.max(1, (camera.position.y - roofs) * 0.9);
+      if (Math.abs(n - camera.near) > camera.near * 0.05) near(n);
+    }
     else if (walker.step(now)) ask();
     if (walker.mode === "walking") place.textContent = walker.street;
     const time = new Date();
-    for (const l of special) l.update(camera, time);
+    let moving = false;
+    for (const l of special) moving = l.update(camera, time) || moving;
     renderer.render(scene, camera);
+    if (moving) ask();
   });
 }
 controls.addEventListener("change", ask);
@@ -78,7 +86,7 @@ function down(x: number, y: number) {
   if (!walker.drop([x, y], ask)) return;
   grab();
   controls.enabled = false;
-  near(0.08);
+  near(0.2);
   go.textContent = "Back to model (Esc)";
   go.title = "";
   document.body.classList.add("walking");
@@ -89,7 +97,6 @@ function up() {
   document.body.classList.remove("walking");
   document.exitPointerLock();
   walker.leave(home.pos, home.target, 32, () => {
-    near(1);
     controls.enabled = true;
     go.textContent = "Walk";
     go.title = walkHelp;
@@ -137,7 +144,11 @@ function fit() {
   ask();
 }
 addEventListener("resize", fit);
-setInterval(ask, 60_000); // the Corn Exchange clock keeps time
+// The clocks keep time: draw again as each minute starts.
+(function tick() {
+  ask();
+  setTimeout(tick, 60_020 - (Date.now() % 60_000));
+})();
 fit();
 // Start far enough back to see the whole board, whatever the window shape.
 camera.position.set(-0.32, 0.66, 0.68).normalize().multiplyScalar(980 / Math.min(1, camera.aspect * 0.8)).add(controls.target);

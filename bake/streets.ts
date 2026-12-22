@@ -8,7 +8,7 @@ export const YARD_WIDTH = 2.4;
 
 /** Glazed streets: clear width, and height to where the glass springs. Judged from photos, not surveyed. */
 export const ARCADES: Record<string, { w: number; h: number }> = {
-  "Thornton's Arcade": { w: 4.5, h: 10 },
+  "Thornton's Arcade": { w: 5.6, h: 10 },
   "Queens Arcade": { w: 4.5, h: 9 },
   "County Arcade": { w: 8.4, h: 10 },
   "Cross Arcade": { w: 7.4, h: 10 },
