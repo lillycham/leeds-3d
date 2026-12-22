@@ -8,6 +8,7 @@ import { trees } from "./city/trees.ts";
 import type { City } from "./city/types.ts";
 import { FLOORED, landmarks } from "./landmarks/index.ts";
 import { Walker } from "./move/walker.ts";
+import { slice } from "./move/slice.ts";
 import { inRing, Walls } from "./move/walls.ts";
 import { DESK } from "./paper.ts";
 
@@ -79,7 +80,7 @@ const go = document.querySelector<HTMLButtonElement>("#go")!;
 const place = document.querySelector<HTMLElement>("#place")!;
 const floors = special.flatMap((l) => l.floors);
 const standing = (x: number, y: number) => floors.reduce((z, f) => (f.z > z && inRing(x, y, f.poly[0]) ? f.z : z), height(x, y));
-const walker = new Walker(camera, canvas, city, new Walls(city, special.flatMap((l) => l.solids)), standing, ask);
+const walker = new Walker(camera, canvas, city, new Walls(city, special.flatMap((l) => l.solids), slice(special.map((l) => l.group), standing)), standing, ask);
 const home = { pos: new Vector3(), target: new Vector3() };
 
 function down(x: number, y: number) {

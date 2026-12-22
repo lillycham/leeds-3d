@@ -8,6 +8,7 @@ import type { City, Pt } from "../src/city/types.ts";
 import { landmarks } from "../src/landmarks/index.ts";
 import { strike } from "../src/landmarks/thornton.ts";
 import { clashes } from "./clash.ts";
+import { slice } from "../src/move/slice.ts";
 import { inRing, Walls } from "../src/move/walls.ts";
 
 test("a walker can go up the steps and stand inside both Corn Exchange porches, but not through the wall", () => {
@@ -15,7 +16,8 @@ test("a walker can go up the steps and stand inside both Corn Exchange porches, 
   const before = city.buildings.length, height = groundHeight(city);
   const corn = landmarks(city, height, new Font(JSON.parse(readFileSync("public/letters.json", "utf8")).roman)).find((l) => l.floors.length)!;
   assert.equal(city.buildings.length, before - 5);
-  const w = new Walls(city, corn.solids), centre: Pt = [70.99, -163.18];
+  const standing = (x: number, y: number) => corn.floors.reduce((z, f) => (f.z > z && inRing(x, y, f.poly[0]) ? f.z : z), height(x, y));
+  const w = new Walls(city, corn.solids, slice([corn.group], standing)), centre: Pt = [70.99, -163.18];
   const inPorch = ([x, y]: Pt) => corn.floors.filter((f) => inRing(x, y, f.poly[0])).length === 3;
   const reached = [180, 97].map((bearing) => {
     // Try a fan of straight walks in towards the middle.
@@ -33,7 +35,7 @@ test("a walker can go up the steps and stand inside both Corn Exchange porches, 
 test("the walker can get to the market's doors and round its corners, but not inside", () => {
   const city: City = JSON.parse(readFileSync("public/city.json", "utf8"));
   const all = landmarks(city, groundHeight(city), new Font(JSON.parse(readFileSync("public/letters.json", "utf8")).roman));
-  const w = new Walls(city, all.flatMap((l) => l.solids));
+  const w = new Walls(city, all.flatMap((l) => l.solids), slice(all.map((l) => l.group), groundHeight(city)));
   // From the road, straight at each entrance: Vicar Lane, then the north-west and south-west corners.
   for (const [from, to] of [[[64, -17.6], [76, -17.6]], [[69, 28], [82, 14]], [[66, -64], [83, -53]]] as [Pt, Pt][]) {
     assert.ok(w.free(...from, 0.35), `no room to stand at ${from}`);
@@ -46,7 +48,7 @@ test("the walker can get to the market's doors and round its corners, but not in
 test("the landmark arcades can be walked from end to end, columns and all", () => {
   const city: City = JSON.parse(readFileSync("public/city.json", "utf8"));
   const all = landmarks(city, groundHeight(city), new Font(JSON.parse(readFileSync("public/letters.json", "utf8")).roman));
-  const w = new Walls(city, all.flatMap((l) => l.solids));
+  const w = new Walls(city, all.flatMap((l) => l.solids), slice(all.map((l) => l.group), groundHeight(city)));
   const routes: Record<string, Pt[]> = {
     "County Arcade": [[-55, 118.8], [18.82, 105.57], [77, 97.6]],
     "Queen Victoria Street": [[-58, 93.5], [15.65, 82.61], [74, 75.5]],
