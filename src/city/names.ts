@@ -6,10 +6,10 @@ import type { Height } from "./ground.ts";
 import type { City, Pt } from "./types.ts";
 
 /** One name per street, laid on the ground along its longest straight run, if it fits. */
-export function names(city: City, font: Font, height: Height): Group {
+export function names(city: City, font: Font, height: Height, skip: string[] = []): Group {
   const best = new Map<string, { a: Pt; b: Pt; l: number; w: number }>();
   for (const s of city.streets) {
-    if (!s.name) continue;
+    if (!s.name || skip.includes(s.name)) continue;
     for (let i = 1; i < s.line.length; i++) {
       const a = s.line[i - 1], b = s.line[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
       if (l > (best.get(s.name)?.l ?? 0)) best.set(s.name, { a, b, l, w: s.w });

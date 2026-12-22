@@ -1,4 +1,5 @@
 import { Color, ShapeUtils, Vector2 } from "three";
+import type { Font } from "three/addons/loaders/FontLoader.js";
 import type { Sheet } from "../city/mesh.ts";
 import type { Pt } from "../city/types.ts";
 
@@ -135,4 +136,33 @@ export function turned(m: Sheet, [x, y]: Pt, z: number, profile: [r: number, z: 
   const top = rings.at(-1)!;
   if (profile.at(-1)![0] > 0.03) m.cap([top.pts], top.z, col);
   if (ribs && ink) for (let j = 1; j < rings.length; j++) for (let i = 0; i < n; i++) ink.line([...rings[j - 1].pts[i], rings[j - 1].z], [...rings[j].pts[i], rings[j].z]);
+}
+
+/** Glass set back in an opening, with bars. `half` and `spring` describe a round head; a spring of 0 means a square one. */
+export function glaze(m: { card: Sheet; ink: Sheet }, f: Frame, hole: P2[], half: number, spring: number, xs: number[], zs: number[], c: { trim: Color; pane: Color; sash: Color }, mid = 0) {
+  sides(m.card, f, hole, -0.3, 0, c.trim, true);
+  face(m.card, f, hole, [], -0.3, c.pane);
+  outline(m.ink, f, hole, 0.006);
+  const z = hole.map((p) => p[1]), s = hole.map((p) => p[0]);
+  const lo = Math.min(...z), hi = Math.max(...z), left = Math.min(...s), right = Math.max(...s);
+  const top = (x: number) => (spring ? spring + Math.sqrt(Math.max(0, half ** 2 - (x - mid) ** 2)) : hi);
+  const T = 0.035, bar = (r: P2[]) => face(m.card, f, r, [], -0.28, c.sash);
+  for (const x of xs) bar(oblong(x - T, lo, x + T, top(x) - 0.03));
+  for (const y of zs) { const r = spring && y > spring ? Math.sqrt(Math.max(0, half ** 2 - (y - spring) ** 2)) : (right - left) / 2; bar(oblong((left + right) / 2 - r, y - T, (left + right) / 2 + r, y + T)); }
+  bar(oblong(left, lo, left + 0.07, spring || hi)); bar(oblong(right - 0.07, lo, right, spring || hi)); bar(oblong(left, lo, right, lo + 0.08));
+  if (!spring) bar(oblong(left, hi - 0.08, right, hi));
+}
+
+/** Words, centred on s, standing on the line z. */
+export function words(m: Sheet, f: Frame, font: Font, text: string, size: number, s: number, z: number, d: number, c: Color, spread = 1) {
+  const glyphs = [...text].map((ch) => ({ shapes: ch === " " ? [] : font.generateShapes(ch, size), wide: 0 }));
+  for (const g of glyphs) g.wide = g.shapes.length ? Math.max(...g.shapes.flatMap((x) => x.extractPoints(4).shape.map((p) => p.x))) + size * 0.1 * spread : size * 0.35;
+  let x = s - glyphs.reduce((t, g) => t + g.wide, 0) / 2;
+  for (const g of glyphs) {
+    for (const shape of g.shapes) {
+      const { shape: o, holes } = shape.extractPoints(4), move = (r: { x: number; y: number }[]) => r.map((p): P2 => [x + p.x, z + p.y]);
+      face(m, f, move(o), holes.map(move), d, c);
+    }
+    x += g.wide;
+  }
 }

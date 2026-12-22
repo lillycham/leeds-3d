@@ -4,6 +4,7 @@ import type { Height } from "../city/ground.ts";
 import type { Building, City, Poly } from "../city/types.ts";
 import { cornExchange } from "./corn.ts";
 import { market } from "./market.ts";
+import { ARCADES as GLAZED, quarter } from "./quarter.ts";
 
 export type Landmark = {
   group: Group;
@@ -14,12 +15,15 @@ export type Landmark = {
   update(camera: PerspectiveCamera, now: Date): void;
 };
 
+/** Arcades with a floor of their own, which a painted name would spoil. */
+export const FLOORED = GLAZED;
+
 const MODELS: Record<string, (b: Building, height: Height, roman: Font) => Landmark> = {
   "Corn Exchange": cornExchange,
   "1904 Hall": market,
 };
 
-/** Takes the buildings we have a proper model for out of the city, and returns those models. */
+/** Takes the buildings and arcade roofs we have a proper model for out of the city, and returns those models. */
 export function landmarks(city: City, height: Height, roman: Font): Landmark[] {
   const made: Landmark[] = [];
   city.buildings = city.buildings.filter((b) => {
@@ -27,5 +31,7 @@ export function landmarks(city: City, height: Height, roman: Font): Landmark[] {
     if (model) made.push(model(b, height, roman));
     return !model;
   });
+  made.push(quarter(city, height, roman));
+  city.arcades = city.arcades.filter((a) => !GLAZED.includes(a.name));
   return made;
 }

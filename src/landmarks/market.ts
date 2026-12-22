@@ -9,7 +9,7 @@ import { Sheet } from "../city/mesh.ts";
 import type { Building, Poly, Pt } from "../city/types.ts";
 import { fineInk, glass, ink, paper } from "../paper.ts";
 import type { Landmark } from "./index.ts";
-import { arch, at, block, disc, drum, face, type Frame, grow, oblong, outline, type P2, run, sides, skin, turned, wall } from "./kit.ts";
+import { arch, at, block, disc, drum, face, type Frame, glaze, grow, oblong, outline, type P2, run, sides, skin, turned, wall } from "./kit.ts";
 
 type Wall = Frame & { w: number };
 type Bay = "gable" | "dormer" | "tower" | "entry" | "splay" | "cant";
@@ -177,19 +177,7 @@ function storeys(f: Wall, kind: Bay, i: number) {
   if (!one) for (const sg of [-1, 1]) for (const [a, b] of [[Z.first, Z.frieze - 0.1], [Z.second + 0.1, Z.third - 0.3], [Z.third + 0.05, Z.cornice - 0.15]]) pilaster(f, sg * (w - 0.17), a, b, 0.17);
 }
 
-/** Glass set back in an opening, with white bars. */
-function window(f: Frame, hole: P2[], half: number, spring: number, xs: number[], zs: number[], mid = 0) {
-  sides(m.card, f, hole, -0.3, 0, col.trim, true);
-  face(m.card, f, hole, [], -0.3, col.pane);
-  outline(m.ink, f, hole, 0.006);
-  const lo = Math.min(...hole.map((p) => p[1])), hi = Math.max(...hole.map((p) => p[1])), left = Math.min(...hole.map((p) => p[0])), right = Math.max(...hole.map((p) => p[0]));
-  const top = (s: number) => (spring ? spring + Math.sqrt(Math.max(0, half ** 2 - (s - mid) ** 2)) : hi);
-  const T = 0.035, bar = (r: P2[]) => face(m.card, f, r, [], -0.28, col.sash);
-  for (const s of xs) bar(oblong(s - T, lo, s + T, top(s) - 0.03));
-  for (const z of zs) { const r = spring && z > spring ? Math.sqrt(Math.max(0, half ** 2 - (z - spring) ** 2)) : (right - left) / 2; bar(oblong((left + right) / 2 - r, z - T, (left + right) / 2 + r, z + T)); }
-  bar(oblong(left, lo, left + 0.07, spring || hi)); bar(oblong(right - 0.07, lo, right, spring || hi)); bar(oblong(left, lo, right, lo + 0.08));
-  if (!spring) bar(oblong(left, hi - 0.08, right, hi));
-}
+const window = (f: Frame, hole: P2[], half: number, spring: number, xs: number[], zs: number[], mid = 0) => glaze(m, f, hole, half, spring, xs, zs, col, mid);
 
 /** Shop window between granite piers, with a carved figure on each pier. */
 function shopfront(f: Wall, i: number) {

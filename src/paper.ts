@@ -20,7 +20,7 @@ export function card(b: Building): { wall: string; roof: string } {
   const m = b.material ?? "";
   const kind =
     b.name === "Corn Exchange" || m.includes("stone") ? "stone"
-    : m.includes("brick") ? "brick"
+    : m.includes("brick") || b.name === "Victoria Quarter" ? "brick"
     : /John Lewis|Victoria Gate|Car Park|Trinity|Pinnacle/.test(b.name ?? "") || b.use === "parking" ? "modern"
     : b.use === "hut" ? "render"
     : b.seed < 0.42 ? "brick" : b.seed < 0.82 ? "stone" : "render";

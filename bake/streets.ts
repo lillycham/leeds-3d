@@ -10,8 +10,8 @@ export const YARD_WIDTH = 2.4;
 export const ARCADES: Record<string, { w: number; h: number }> = {
   "Thornton's Arcade": { w: 4.5, h: 10 },
   "Queens Arcade": { w: 4.5, h: 9 },
-  "County Arcade": { w: 7, h: 10 },
-  "Cross Arcade": { w: 6, h: 10 },
+  "County Arcade": { w: 8.4, h: 10 },
+  "Cross Arcade": { w: 7.4, h: 10 },
   "Central Arcade": { w: 4, h: 8 },
   "Queen Victoria Street": { w: 11, h: 12 },
   "Albion Street": { w: 12, h: 15 },

@@ -39,3 +39,23 @@ test("the walker can get to the market's doors and round its corners, but not in
     assert.ok(went > 5 && went < all - 1, `from ${from} went ${went.toFixed(1)} of ${all.toFixed(1)} m`);
   }
 });
+
+test("the Victoria Quarter can be walked from end to end, columns and all", () => {
+  const city: City = JSON.parse(readFileSync("public/city.json", "utf8"));
+  const all = landmarks(city, groundHeight(city), new Font(JSON.parse(readFileSync("public/letters.json", "utf8")).roman));
+  const w = new Walls(city, all.flatMap((l) => l.solids));
+  const routes: Record<string, Pt[]> = {
+    "County Arcade": [[-55, 118.8], [18.82, 105.57], [77, 97.6]],
+    "Queen Victoria Street": [[-58, 93.5], [15.65, 82.61], [74, 75.5]],
+    "Cross Arcade": [[10.4, 35.5], [15.65, 82.61], [18.82, 105.57]],
+  };
+  for (const [name, [first, ...rest]] of Object.entries(routes)) {
+    let at = first;
+    assert.ok(w.free(...at, 0.35), `${name}: no room at the start`);
+    for (const to of rest) {
+      at = w.walk(at, to[0] - at[0], to[1] - at[1], 0.35);
+      assert.ok(Math.hypot(at[0] - to[0], at[1] - to[1]) < 1, `${name}: stopped at ${at.map((v) => v.toFixed(1))} on the way to ${to}`);
+    }
+  }
+  assert.deepEqual(city.arcades.map((a) => a.name).filter((n) => /County|Cross|Victoria/.test(n)), []);
+});

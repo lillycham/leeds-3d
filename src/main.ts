@@ -6,7 +6,7 @@ import { ground, groundHeight } from "./city/ground.ts";
 import { names } from "./city/names.ts";
 import { trees } from "./city/trees.ts";
 import type { City } from "./city/types.ts";
-import { landmarks } from "./landmarks/index.ts";
+import { FLOORED, landmarks } from "./landmarks/index.ts";
 import { Walker } from "./move/walker.ts";
 import { inRing, Walls } from "./move/walls.ts";
 import { DESK } from "./paper.ts";
@@ -25,7 +25,7 @@ scene.background = new Color(DESK);
 const height = groundHeight(city);
 const special = landmarks(city, height, new Font(letters.roman)); // before the plain buildings: it takes some out
 const solid: Object3D[] = [...special.map((l) => l.group), ground(city, height, renderer.capabilities.getMaxAnisotropy()), buildings(city, height)];
-scene.add(...solid, names(city, new Font(letters.italic), height), arcades(city, height), trees(city, height));
+scene.add(...solid, names(city, new Font(letters.italic), height, FLOORED), arcades(city, height), trees(city, height));
 
 // Low sun from the west, so shadows fall across the streets. Up-facing card in the sun comes out at its own colour.
 scene.add(new HemisphereLight("#fffdf8", "#eee6d8", 1.95));
