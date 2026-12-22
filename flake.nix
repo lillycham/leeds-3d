@@ -10,7 +10,11 @@
     in
     {
       devShells = forAllSystems (pkgs: {
-        default = pkgs.mkShell { packages = [ pkgs.nodejs_24 ]; };
+        default = pkgs.mkShell {
+          packages = [ pkgs.nodejs_24 ];
+          # Charter's free descendant. Only its outlines go into the page, so readers need no font.
+          LETTER_FONTS = "${pkgs.charis}/share/fonts/truetype";
+        };
       });
 
       # The baked city is committed, so the build never needs the network.

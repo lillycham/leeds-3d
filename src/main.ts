@@ -1,15 +1,19 @@
-import { Color, DirectionalLight, HemisphereLight, PerspectiveCamera, Raycaster, Scene, Vector2, Vector3, WebGLRenderer } from "three";
+import { Color, DirectionalLight, HemisphereLight, type Object3D, PerspectiveCamera, Raycaster, Scene, Vector2, Vector3, WebGLRenderer } from "three";
 import { MapControls } from "three/addons/controls/MapControls.js";
+import { Font, type FontData } from "three/addons/loaders/FontLoader.js";
 import { arcades, buildings } from "./city/buildings.ts";
 import { ground, groundHeight } from "./city/ground.ts";
+import { names } from "./city/names.ts";
 import { trees } from "./city/trees.ts";
 import type { City } from "./city/types.ts";
+import { landmarks } from "./landmarks/index.ts";
 import { Walker } from "./move/walker.ts";
-import { Walls } from "./move/walls.ts";
+import { inRing, Walls } from "./move/walls.ts";
 import { DESK } from "./paper.ts";
 
 const canvas = document.querySelector<HTMLCanvasElement>("#view")!;
-const city: City = await (await fetch(`${import.meta.env.BASE_URL}city.json`)).json();
+const load = async (file: string) => (await fetch(import.meta.env.BASE_URL + file)).json();
+const [city, letters]: [City, Record<"italic" | "roman", FontData>] = await Promise.all([load("city.json"), load("letters.json")]);
 document.querySelector<HTMLElement>("#lidar")!.hidden = !city.buildings.some((b) => b.src === "lidar");
 
 const renderer = new WebGLRenderer({ canvas, antialias: true });
@@ -19,8 +23,9 @@ const scene = new Scene();
 scene.background = new Color(DESK);
 
 const height = groundHeight(city);
-const solid = [ground(city, height, renderer.capabilities.getMaxAnisotropy()), buildings(city, height)];
-scene.add(...solid, arcades(city, height), trees(city, height));
+const special = landmarks(city, height, new Font(letters.roman)); // before the plain buildings: it takes some out
+const solid: Object3D[] = [...special.map((l) => l.group), ground(city, height, renderer.capabilities.getMaxAnisotropy()), buildings(city, height)];
+scene.add(...solid, names(city, new Font(letters.italic), height), arcades(city, height), trees(city, height));
 
 // Low sun from the west, so shadows fall across the streets. Up-facing card in the sun comes out at its own colour.
 scene.add(new HemisphereLight("#fffdf8", "#eee6d8", 1.95));
@@ -53,6 +58,8 @@ function ask() {
     if (walker.mode === "off") controls.update(); // fires "change", and so asks again, while damping settles
     else if (walker.step(now)) ask();
     if (walker.mode === "walking") place.textContent = walker.street;
+    const time = new Date();
+    for (const l of special) l.update(camera, time);
     renderer.render(scene, camera);
   });
 }
@@ -60,23 +67,27 @@ controls.addEventListener("change", ask);
 
 const go = document.querySelector<HTMLButtonElement>("#go")!;
 const place = document.querySelector<HTMLElement>("#place")!;
-const walker = new Walker(camera, canvas, city, new Walls(city), height, ask);
+const floors = special.flatMap((l) => l.floors);
+const standing = (x: number, y: number) => floors.reduce((z, f) => (f.z > z && inRing(x, y, f.poly[0]) ? f.z : z), height(x, y));
+const walker = new Walker(camera, canvas, city, new Walls(city, special.flatMap((l) => l.solids)), standing, ask);
 const home = { pos: new Vector3(), target: new Vector3() };
 
 function down(x: number, y: number) {
   home.pos.copy(camera.position);
   home.target.copy(controls.target);
   if (!walker.drop([x, y], ask)) return;
+  grab();
   controls.enabled = false;
   near(0.08);
-  go.textContent = "Back to model";
-  go.title = "Esc";
+  go.textContent = "Back to model (Esc)";
+  go.title = "";
   document.body.classList.add("walking");
 }
 function up() {
-  if (walker.mode !== "walking") return;
+  if (walker.mode === "off" || !document.body.classList.contains("walking")) return;
   place.textContent = "";
   document.body.classList.remove("walking");
+  document.exitPointerLock();
   walker.leave(home.pos, home.target, 32, () => {
     near(1);
     controls.enabled = true;
@@ -97,6 +108,16 @@ go.addEventListener("click", () => {
 });
 addEventListener("keydown", (e) => { if (e.key === "Escape") up(); });
 
+// While walking the mouse looks around by itself. If the browser refuses, the walker follows the plain cursor.
+function grab() {
+  Promise.resolve(canvas.requestPointerLock()).catch(() => {});
+}
+canvas.addEventListener("pointerdown", () => { if (walker.mode === "walking" && !document.pointerLockElement) grab(); });
+document.addEventListener("pointerlockchange", () => {
+  // The browser takes the first Esc to free the pointer, so treat that as Esc. Losing the window is different.
+  if (!document.pointerLockElement && document.hasFocus()) up();
+});
+
 // A click drops you in. A drag moves the model.
 let press: { x: number; y: number } | undefined;
 canvas.addEventListener("pointerdown", (e) => { press = e.button === 0 && walker.mode === "off" ? { x: e.clientX, y: e.clientY } : undefined; });
@@ -116,6 +137,7 @@ function fit() {
   ask();
 }
 addEventListener("resize", fit);
+setInterval(ask, 60_000); // the Corn Exchange clock keeps time
 fit();
 // Start far enough back to see the whole board, whatever the window shape.
 camera.position.set(-0.32, 0.66, 0.68).normalize().multiplyScalar(980 / Math.min(1, camera.aspect * 0.8)).add(controls.target);

@@ -4,7 +4,7 @@ type Seg = [ax: number, ay: number, bx: number, by: number];
 const CELL = 4;
 const key = (i: number, j: number) => i * 4096 + j;
 
-const inRing = (x: number, y: number, r: Pt[]) => {
+export const inRing = (x: number, y: number, r: Pt[]) => {
   let c = false;
   for (let i = 0, j = r.length - 1; i < r.length; j = i++)
     if (r[i][1] > y !== r[j][1] > y && x < ((r[j][0] - r[i][0]) * (y - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) c = !c;
@@ -23,14 +23,13 @@ export class Walls {
   private solids: { poly: Poly; box: [number, number, number, number] }[] = [];
   private board: City["board"];
 
-  constructor(city: City) {
+  constructor(city: City, extra: Poly[] = []) {
     this.board = city.board;
-    for (const b of city.buildings)
-      for (const poly of b.low ?? b.polys) {
-        const xs = poly[0].map((p) => p[0]), ys = poly[0].map((p) => p[1]);
-        this.solids.push({ poly, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] });
-        for (const r of poly) r.forEach((p, i) => this.add([...p, ...r[(i + 1) % r.length]]));
-      }
+    for (const poly of [...city.buildings.flatMap((b) => b.low ?? b.polys), ...extra]) {
+      const xs = poly[0].map((p) => p[0]), ys = poly[0].map((p) => p[1]);
+      this.solids.push({ poly, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] });
+      for (const r of poly) r.forEach((p, i) => this.add([...p, ...r[(i + 1) % r.length]]));
+    }
   }
 
   private add(s: Seg) {

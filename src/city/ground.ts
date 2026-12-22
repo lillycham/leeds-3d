@@ -1,5 +1,5 @@
 import { CanvasTexture, Color, Group, LineSegments, Mesh, MeshLambertMaterial, PlaneGeometry, SRGBColorSpace } from "three";
-import { CARD, DESK, INK, ink, paper } from "../paper.ts";
+import { CARD, DESK, ink, paper } from "../paper.ts";
 import { Sheet } from "./mesh.ts";
 import type { City, Pt } from "./types.ts";
 
@@ -18,7 +18,7 @@ export function groundHeight(city: City): Height {
   };
 }
 
-/** The base board: streets and their names are drawn on it like a printed map. */
+/** The base board: streets are drawn on it like a printed map. */
 export function ground(city: City, height: Height, anisotropy: number): Group {
   const [x0, y0, x1, y1] = city.board, w = x1 - x0, d = y1 - y0;
   const map = new CanvasTexture(draw(city));
@@ -82,35 +82,5 @@ function draw(city: City) {
     path([...r, r[0]]); g.setLineDash([2.5, 1.5]); g.strokeStyle = "#a08a64"; g.lineWidth = 0.5; g.stroke(); g.setLineDash([]);
   }
 
-  names(city, g);
   return c;
-}
-
-/** One name per street, along its longest straight run, if it fits. */
-function names(city: City, g: CanvasRenderingContext2D) {
-  const best = new Map<string, { a: Pt; b: Pt; l: number; w: number }>();
-  for (const s of city.streets) {
-    if (!s.name || s.roofed) continue;
-    for (let i = 1; i < s.line.length; i++) {
-      const a = s.line[i - 1], b = s.line[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      if (l > (best.get(s.name)?.l ?? 0)) best.set(s.name, { a, b, l, w: s.w });
-    }
-  }
-  g.fillStyle = INK;
-  g.globalAlpha = 0.8;
-  g.textAlign = "center";
-  g.textBaseline = "middle";
-  for (const [name, { a, b, l, w }] of best) {
-    const size = Math.min(5, w * 0.62);
-    g.font = `italic ${size}px Charter, "Bitstream Charter", Georgia, serif`;
-    if (size < 1.4 || g.measureText(name).width > l * 1.5) continue;
-    let t = Math.atan2(-(b[1] - a[1]), b[0] - a[0]);
-    if (t > Math.PI / 2 || t <= -Math.PI / 2) t += Math.PI;
-    g.save();
-    g.translate((a[0] + b[0]) / 2, -(a[1] + b[1]) / 2);
-    g.rotate(t);
-    g.fillText(name, 0, 0);
-    g.restore();
-  }
-  g.globalAlpha = 1;
 }

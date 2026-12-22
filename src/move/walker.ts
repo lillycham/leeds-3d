@@ -8,11 +8,15 @@ const EYE = 1.65;
 const RADIUS = 0.35;
 const PACE = 4; // m/s: brisker than life, or the board feels endless
 const RUN = 10;
+const TURN = 1.7; // radians a second with the cursor right at the edge
 const FLIGHT = 1500; // ms
 const KEYS: Record<string, [forward: number, right: number]> = {
   KeyW: [1, 0], ArrowUp: [1, 0], KeyS: [-1, 0], ArrowDown: [-1, 0],
   KeyA: [0, -1], ArrowLeft: [0, -1], KeyD: [0, 1], ArrowRight: [0, 1],
 };
+
+/** 0 across the middle of the view, rising to 1 (or falling to -1) over the outer sixth. */
+const edge = (t: number) => Math.max(0, Math.min(1, (t - 0.84) * 6)) - Math.max(0, Math.min(1, (0.16 - t) * 6));
 
 type View = { pos: Vector3; yaw: number; pitch: number; fov: number };
 
@@ -23,6 +27,7 @@ export class Walker {
   private yaw = 0; // 0 looks north, positive turns left
   private pitch = 0;
   private held = new Set<string>();
+  private drift: [x: number, y: number] = [0, 0];
   private flight?: { from: View; to: View; start: number; then: () => void };
   private last = 0;
   private camera: PerspectiveCamera;
@@ -43,16 +48,20 @@ export class Walker {
       ask();
     });
     addEventListener("keyup", (e) => this.held.delete(e.code));
-    addEventListener("blur", () => this.held.clear());
+    addEventListener("blur", () => { this.held.clear(); this.drift = [0, 0]; });
     canvas.addEventListener("pointermove", (e) => {
-      if (this.mode !== "walking" || !(e.buttons & 1)) return;
-      const k = (this.camera.fov * Math.PI) / 180 / canvas.clientHeight; // the scene follows the hand
-      this.yaw += e.movementX * k;
-      this.pitch = Math.max(-1.2, Math.min(1.35, this.pitch + e.movementY * k));
-      this.place();
+      if (this.mode !== "walking") return;
+      if (Math.abs(e.movementX) > 300 || Math.abs(e.movementY) > 300) return; // some browsers report a jump on lock
+      const locked = document.pointerLockElement === canvas;
+      // Without the lock the cursor can run out of window, so near the edges the view keeps turning by itself.
+      const still = !this.moving;
+      this.drift = locked || e.pointerType !== "mouse" ? [0, 0] : [edge(e.offsetX / canvas.clientWidth), edge(e.offsetY / canvas.clientHeight)];
+      if (still && this.moving) this.last = performance.now();
+      const k = locked ? 0.0022 : 2.4 / canvas.clientWidth;
+      this.look(e.movementX * k, e.movementY * k);
       ask();
     });
-    canvas.addEventListener("pointerdown", (e) => { if (this.mode === "walking") canvas.setPointerCapture(e.pointerId); });
+    canvas.addEventListener("pointerleave", () => { this.drift = [0, 0]; });
   }
 
   /** Flies down to the closest standing room and looks along the street. False if there is none. */
@@ -69,6 +78,7 @@ export class Walker {
 
   leave(pos: Vector3, target: Vector3, fov: number, landed: () => void) {
     this.held.clear();
+    this.drift = [0, 0];
     const d = target.clone().sub(pos).normalize();
     this.fly({ pos: pos.clone(), yaw: Math.atan2(-d.x, -d.z), pitch: Math.asin(d.y), fov }, () => { this.mode = "off"; landed(); });
   }
@@ -100,6 +110,7 @@ export class Walker {
     if (this.mode !== "walking" || !this.moving) return false;
     const dt = Math.min(0.1, Math.max(0, now - this.last) / 1000);
     this.last = now;
+    if (this.drift[0] || this.drift[1]) this.look(this.drift[0] * TURN * dt, this.drift[1] * TURN * 0.5 * dt);
     let f = 0, r = 0;
     for (const k of this.held) if (KEYS[k]) { f += KEYS[k][0]; r += KEYS[k][1]; }
     const l = Math.hypot(f, r);
@@ -113,7 +124,13 @@ export class Walker {
   }
 
   private get moving() {
-    return [...this.held].some((k) => KEYS[k]);
+    return this.drift[0] !== 0 || this.drift[1] !== 0 || [...this.held].some((k) => KEYS[k]);
+  }
+
+  private look(right: number, down: number) {
+    this.yaw -= right;
+    this.pitch = Math.max(-1.2, Math.min(1.35, this.pitch - down));
+    this.place();
   }
 
   private eye() {

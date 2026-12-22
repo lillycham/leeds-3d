@@ -33,3 +33,5 @@ const back = { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 
 export const paper = new MeshLambertMaterial({ vertexColors: true, ...back });
 export const glass = new MeshLambertMaterial({ color: "#cfe0d6", transparent: true, opacity: 0.55, side: DoubleSide, depthWrite: false });
 export const ink = new LineBasicMaterial({ color: INK, transparent: true, opacity: 0.62 });
+/** For detail that only shows close up. */
+export const fineInk = new LineBasicMaterial({ color: INK, transparent: true, opacity: 0.34 });

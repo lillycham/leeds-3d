@@ -8,6 +8,5 @@ a { color: inherit; }
 #go:focus-visible, a:focus-visible { outline: 2px solid #5b4f3e; outline-offset: 2px; }
 #place { position: fixed; left: 50%; top: 14px; translate: -50% 0; font-size: 20px; font-style: italic; }
 #place:empty { display: none; }
-.walking #view { cursor: grab; }
-.walking #view:active { cursor: grabbing; }
+.walking #view { cursor: crosshair; }
 .walking #place { padding: 2px 14px; background: #faf5e4; border: 1px solid #a5967f; border-radius: 3px; }
