@@ -1,0 +1,5 @@
+:root { font: 13px/1.4 Charter, "Bitstream Charter", Georgia, serif; color: #5b4f3e; background: #e4dccb; }
+body { margin: 0; overflow: hidden; }
+#view { display: block; width: 100vw; height: 100vh; outline: none; touch-action: none; }
+footer { position: fixed; left: 14px; bottom: 10px; }
+a { color: inherit; }
