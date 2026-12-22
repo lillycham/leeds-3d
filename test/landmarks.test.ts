@@ -10,8 +10,8 @@ import { inRing, Walls } from "../src/move/walls.ts";
 test("a walker can go up the steps and stand inside both Corn Exchange porches, but not through the wall", () => {
   const city: City = JSON.parse(readFileSync("public/city.json", "utf8"));
   const before = city.buildings.length, height = groundHeight(city);
-  const [corn] = landmarks(city, height, new Font(JSON.parse(readFileSync("public/letters.json", "utf8")).roman));
-  assert.equal(city.buildings.length, before - 1);
+  const corn = landmarks(city, height, new Font(JSON.parse(readFileSync("public/letters.json", "utf8")).roman)).find((l) => l.floors.length)!;
+  assert.equal(city.buildings.length, before - 2);
   const w = new Walls(city, corn.solids), centre: Pt = [70.99, -163.18];
   const inPorch = ([x, y]: Pt) => corn.floors.filter((f) => inRing(x, y, f.poly[0])).length === 3;
   const reached = [180, 97].map((bearing) => {
@@ -25,4 +25,17 @@ test("a walker can go up the steps and stand inside both Corn Exchange porches, 
     return false;
   });
   assert.deepEqual(reached, [true, true]);
+});
+
+test("the walker can get to the market's doors and round its corners, but not inside", () => {
+  const city: City = JSON.parse(readFileSync("public/city.json", "utf8"));
+  const all = landmarks(city, groundHeight(city), new Font(JSON.parse(readFileSync("public/letters.json", "utf8")).roman));
+  const w = new Walls(city, all.flatMap((l) => l.solids));
+  // From the road, straight at each entrance: Vicar Lane, then the north-west and south-west corners.
+  for (const [from, to] of [[[64, -17.6], [76, -17.6]], [[69, 28], [82, 14]], [[66, -64], [83, -53]]] as [Pt, Pt][]) {
+    assert.ok(w.free(...from, 0.35), `no room to stand at ${from}`);
+    const end = w.walk(from, to[0] - from[0], to[1] - from[1], 0.35);
+    const went = Math.hypot(end[0] - from[0], end[1] - from[1]), all = Math.hypot(to[0] - from[0], to[1] - from[1]);
+    assert.ok(went > 5 && went < all - 1, `from ${from} went ${went.toFixed(1)} of ${all.toFixed(1)} m`);
+  }
 });

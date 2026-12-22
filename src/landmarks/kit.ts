@@ -95,3 +95,44 @@ export function drum(m: Sheet, [x, y]: Pt, z0: number, z1: number, r0: number, r
   skin(m, [{ pts: ring(r0), z: z0 }, { pts: top, z: z1 }], col);
   if (r1 > 0.01) m.cap([top], z1, col);
 }
+
+/** A closed outline moved out by d, with mitred corners. */
+export function grow(poly: Pt[], d: number): Pt[] {
+  return poly.map((p, i) => {
+    const o = poly[(i + poly.length - 1) % poly.length], q = poly[(i + 1) % poly.length];
+    const a = wall(o, p, 0).n, b = wall(p, q, 0).n, k = 1 + a[0] * b[0] + a[1] * b[1];
+    return k < 0.2 ? [p[0] + a[0] * d, p[1] + a[1] * d] : [p[0] + ((a[0] + b[0]) / k) * d, p[1] + ((a[1] + b[1]) / k) * d];
+  });
+}
+
+/** Pushes a cross-section (out, up) along a wall from s0 to s1. The section runs bottom to top on the outside. */
+export function run(m: Sheet, f: Frame, s0: number, s1: number, section: [d: number, z: number][], col: Color, ink?: Sheet, ends = true) {
+  section.forEach(([d, z], i) => {
+    ink?.line(at(f, s0, z, d), at(f, s1, z, d));
+    if (i === section.length - 1) return;
+    const [e, y] = section[i + 1];
+    m.tri(at(f, s0, z, d), at(f, s1, z, d), at(f, s1, y, e), col);
+    m.tri(at(f, s0, z, d), at(f, s1, y, e), at(f, s0, y, e), col);
+  });
+  if (!ends) return;
+  for (const [s, flip] of [[s0, true], [s1, false]] as const) {
+    const v = section.map(([d, z]) => new Vector2(d, z));
+    for (const t of ShapeUtils.triangulateShape(v, [])) {
+      const [a, b, c] = t.map((k) => section[k]);
+      const ccw = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) > 0;
+      const [p, q, r] = [a, b, c].map(([d, z]) => at(f, s, z, d));
+      if (ccw === flip) m.tri(p, q, r, col);
+      else m.tri(p, r, q, col);
+    }
+    section.forEach(([d, z], i) => { const [e, y] = section[(i + 1) % section.length]; ink?.line(at(f, s, z, d), at(f, s, y, e)); });
+  }
+}
+
+/** A regular many-sided solid of revolution: [radius, height] pairs, bottom to top. */
+export function turned(m: Sheet, [x, y]: Pt, z: number, profile: [r: number, z: number][], col: Color, n = 8, ink?: Sheet, inked: number[] = [], ribs = false, twist = Math.PI / 8) {
+  const rings = profile.map(([r, h]) => ({ pts: Array.from({ length: n }, (_, i): Pt => [x + r * Math.cos((i / n) * 2 * Math.PI + twist), y + r * Math.sin((i / n) * 2 * Math.PI + twist)]), z: z + h }));
+  skin(m, rings, col, ink, inked);
+  const top = rings.at(-1)!;
+  if (profile.at(-1)![0] > 0.03) m.cap([top.pts], top.z, col);
+  if (ribs && ink) for (let j = 1; j < rings.length; j++) for (let i = 0; i < n; i++) ink.line([...rings[j - 1].pts[i], rings[j - 1].z], [...rings[j].pts[i], rings[j].z]);
+}
