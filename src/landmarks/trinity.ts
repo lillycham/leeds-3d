@@ -7,7 +7,7 @@ import type { Height } from "../city/ground.ts";
 import { Sheet } from "../city/mesh.ts";
 import type { Poly, Pt } from "../city/types.ts";
 import { fineInk, glass, ink, paper } from "../paper.ts";
-import { ATRIUM, WAYS_IN } from "./atrium.ts";
+import { ATRIUM, TO_BRIGGATE, WAYS_IN } from "./atrium.ts";
 import type { Landmark } from "./index.ts";
 import { at, beam, block, drum, face, type Frame, oblong, outline, run, wall } from "./kit.ts";
 
@@ -31,12 +31,22 @@ export function trinity(height: Height): Landmark {
   }
 
   // Shops and galleries round the hall.
-  ATRIUM.forEach((a, i) => {
+  // At two of the ways in the building stops short of the outline that the baker cut.
+  const hall = ATRIUM.map(([x, y]): Pt => (x < -253 ? [y > -90 ? -251.9 : -251, y] : x > -170 && y === -40 ? [x, -42.7] : [x, y]));
+  hall.forEach((a, i) => {
     if (WAYS_IN.includes(i)) return;
-    const b = ATRIUM[(i + 1) % ATRIUM.length], f = wall(b, a, z), n = Math.max(1, Math.round(f.w / 7));
+    const b = hall[(i + 1) % hall.length], f = wall(b, a, z), n = Math.max(1, Math.round(f.w / 7));
+    // The way through to Briggate leaves by a doorway in this wall, with the upper floors running over it.
+    const door = Math.abs(a[0] - TO_BRIGGATE.line[0][0]) < 1.5 && Math.abs(b[0] - TO_BRIGGATE.line[0][0]) < 1.5;
+    if (door) for (const sg of [-1, 1]) {
+      const c: Pt = [a[0], TO_BRIGGATE.line[0][1] + (sg * TO_BRIGGATE.w) / 2];
+      shops(sg > 0 ? wall(b, c, z) : wall(c, a, z), i * 3 + sg, [0]);
+      block(m.card, { ...f, o: c }, oblong(-0.15, -1.5, 0.15, 4.6), -0.3, 0.25, col.edge);
+    }
+    if (door) block(m.card, { ...f, o: [a[0], TO_BRIGGATE.line[0][1]] }, oblong(-TO_BRIGGATE.w / 2, 4.4, TO_BRIGGATE.w / 2, 9), -0.05, 0.06, col.edge, true);
     for (let k = 0; k < n; k++) {
       const p = (t: number): Pt => [b[0] + ((a[0] - b[0]) * t) / n, b[1] + ((a[1] - b[1]) * t) / n];
-      shops(wall(p(k), p(k + 1), z), i * 3 + k);
+      shops(wall(p(k), p(k + 1), z), i * 3 + k, door ? FLOORS : [0, ...FLOORS]);
     }
     galleries(f, i);
   });
@@ -108,9 +118,10 @@ function clip(tile: Pt[], parts: Pt[][]): Pt[][] {
 const FLOORS = [4.9, 9.7];
 
 /** Three storeys of glass-fronted shops, one unit wide. */
-function shops(f: Frame & { w: number }, i: number) {
+function shops(f: Frame & { w: number }, i: number, floors: number[]) {
   const w = f.w / 2, g: Frame = { ...f, o: at(f, 0, 0, 0.12).slice(0, 2) as Pt };
-  [0, ...FLOORS].forEach((z, k) => {
+  floors.forEach((z) => {
+    const k = [0, ...FLOORS].indexOf(z);
     face(m.card, g, oblong(-w, z - (k ? 0 : 1.5), w, z + (k === 2 ? 4.6 : 4.4)), [], 0, col.edge);
     if (f.w < 1.6) return;
     const pane = oblong(-w + 0.35, z + 0.15, w - 0.35, z + 3.1), board = oblong(-w + 0.35, z + 3.2, w - 0.35, z + 3.95);
