@@ -29,7 +29,7 @@ const chance = (...k: number[]) => { const v = Math.sin(k.reduce((s, x, i) => s 
 
 /** Fronts are kept in squares, so that only those in view are drawn, and small parts only when near. */
 const CHUNK = 80, NEAR = 130;
-const sheets = () => ({ card: new Sheet(), ink: new Sheet(), near: new Sheet(), fine: new Sheet() });
+const sheets = () => ({ card: new Sheet(), flat: new Sheet(), ink: new Sheet(), near: new Sheet(), fine: new Sheet() });
 type Sheets = ReturnType<typeof sheets>;
 let m: Sheets = sheets();
 
@@ -51,11 +51,12 @@ export function fronts(plots: Plots, height: Height, covered: Cover, font: Font)
   const group = new Group(), small: { at: Vector3; parts: Group }[] = [];
   for (const c of clocks) group.add(c.group);
   for (const [key, c] of chunks) {
-    const body = new Mesh(c.card.mesh(), paper), parts = new Group(), near = new Mesh(c.near.mesh(), paper), [i, j] = key.split(",").map(Number);
-    body.castShadow = body.receiveShadow = near.receiveShadow = true;
+    const body = new Mesh(c.card.mesh(), paper), flat = new Mesh(c.flat.mesh(), paper), parts = new Group(), near = new Mesh(c.near.mesh(), paper), [i, j] = key.split(",").map(Number);
+    body.castShadow = body.receiveShadow = flat.receiveShadow = near.receiveShadow = true;
     parts.add(near, new LineSegments(c.ink.edges(), ink), new LineSegments(c.fine.edges(), fineInk));
-    group.add(body, parts);
-    small.push({ at: new Vector3((i + 0.5) * CHUNK, 10, -(j + 0.5) * CHUNK), parts });
+    group.add(body, flat, parts);
+    const cx = (i + 0.5) * CHUNK, cy = (j + 0.5) * CHUNK;
+    small.push({ at: new Vector3(cx, height(cx, cy) + 10, -cy), parts });
   }
   return {
     group,
@@ -101,7 +102,7 @@ function house(h: House, keep: Keep[], plots: Plots, height: Height, covered: Co
     const e = h.path.wall(s, t, 0), [a, b] = [-e.w / 2, e.w / 2].map((x) => at(e, x, 0, 0.017).slice(0, 2)), [p, q] = [s, t].map((x) => plots.top(h.b, h.path.at(x)) - 0.03);
     const under = Math.max(...[s, c, t].map((x) => plots.from(h.b, h.path.at(x, -0.4)))), z = under > -Infinity ? under : foot(c) - 1;
     if (Math.min(p, q) < z) continue;
-    m.card.tri([...a, z], [...b, z], [...b, q], L.wall); m.card.tri([...a, z], [...b, q], [...a, p], L.wall);
+    m.flat.tri([...a, z], [...b, z], [...b, q], L.wall); m.flat.tri([...a, z], [...b, q], [...a, p], L.wall);
     }
   }
   if (wide < 0.8) return;
@@ -141,7 +142,7 @@ function upper(h: House, keep: Keep[], plots: Plots, covered: Cover, foot: (s: n
       const f = h.path.wall(s - half, s + half, 0), d = bulge(h, s - half, s + half);
       if (kind === "strip") { opening(f, oblong(-half, sill - tall * 0.05, half, z - tall * 0.3), d, back, L, []); continue; }
       if (kind === "wide") { opening(f, oblong(-half, sill - 0.2, half, lintel), d, back, L, [-half / 3, half / 3]); continue; }
-      if (kind === "bay" && k < n - 1) { oriel(f, half, sill, lintel, d, L, k === 0, k === n - 2); continue; }
+      if (kind === "bay" && k < n - 1 && half >= 0.45) { oriel(f, half, sill, lintel, d, L, k === 0, k === n - 2); continue; }
       if (kind === "pair") for (const c of [-half * 0.95 - 0.1, half * 0.95 + 0.1]) opening(f, oblong(c - half * 0.85, sill, c + half * 0.85, lintel), d, back, L, [c]);
       else if (kind === "round") opening(f, arch(0, half, sill, lintel - half * 0.6, 6), d, back, L, [0]);
       else opening(f, oblong(-half, sill, half, lintel), d, back, L, [0]);
@@ -152,8 +153,8 @@ function upper(h: House, keep: Keep[], plots: Plots, covered: Cover, foot: (s: n
 /** One window, drawn on the wall: a pale surround, the glass, a sill, and bars that show close up. */
 function opening(f: Frame, r: P2[], d: number, back: boolean, L: Look, bars: number[]) {
   const zs = r.map((p) => p[1]), ss = r.map((p) => p[0]), lo = Math.min(...zs), hi = Math.max(...zs), a = Math.min(...ss), b = Math.max(...ss), c = (a + b) / 2;
-  if (!back) face(m.card, f, r.map(([s, z]): P2 => [c + (s - c) * (1 + 0.26 / (b - a)), z > lo ? z + 0.16 : z]), [], d + 0.02, L.trim);
-  face(m.card, f, r, [], d + 0.035, col.pane);
+  if (!back) face(m.flat, f, r.map(([s, z]): P2 => [c + (s - c) * (1 + 0.26 / (b - a)), z > lo ? z + 0.16 : z]), [], d + 0.02, L.trim);
+  face(m.flat, f, r, [], d + 0.035, col.pane);
   outline(m.ink, f, r, d + 0.04);
   if (back) return;
   run(m.near, f, a - 0.16, b + 0.16, [[d, lo - 0.14], [d + 0.13, lo - 0.12], [d + 0.13, lo], [d, lo]], col.sill, undefined, false);
@@ -204,7 +205,7 @@ function ground(h: House, u: Unit, plots: Plots, covered: Cover, foot: (s: numbe
   const k = hash(u.shop?.name ?? `${h.b.id}${u.s0.toFixed(1)}`), paint = PAINT[Math.floor(k * PAINT.length)], pub = PUB.test(u.shop?.kind ?? "");
   const painted = u.shop || dice > 0.72, side = hash(`${k}door`) > 0.5;
   const joinery = painted ? paint : L.stone ? L.trim : col.sill, top = H - 0.2, sign = top - 0.75, P = 0.22;
-  face(m.card, f, oblong(-half, -1.2, half, top), [], 0.02, joinery);
+  face(m.flat, f, oblong(-half, -1.2, half, top), [], 0.02, joinery);
   for (const e of [-half, half - P]) block(m.card, f, oblong(e, -1.2, e + P, sign), 0.02, 0.08, L.trim);
   // Glass, with a door at one side.
   const door = w > 2.8 ? (side ? half - P - 1.15 : -half + P + 0.15) : undefined, riser = pub ? 0.9 : 0.45;
@@ -212,13 +213,13 @@ function ground(h: House, u: Unit, plots: Plots, covered: Cover, foot: (s: numbe
   for (const [a, b] of glass) {
     if (b - a < 0.4) continue;
     const n = Math.max(1, Math.round((b - a) / (pub ? 0.9 : 1.6)));
-    face(m.card, f, oblong(a, riser, b, sign - 0.12), [], 0.035, col.pane);
+    face(m.flat, f, oblong(a, riser, b, sign - 0.12), [], 0.035, col.pane);
     outline(m.ink, f, oblong(a, riser, b, sign - 0.12), 0.04);
     for (let i = 1; i < n; i++) { const x = a + ((b - a) * i) / n; face(m.near, f, oblong(x - 0.04, riser, x + 0.04, sign - 0.12), [], 0.05, joinery); }
     m.fine.line(at(f, a, sign - 0.7, 0.045), at(f, b, sign - 0.7, 0.045));
   }
   if (door !== undefined) {
-    face(m.card, f, oblong(door, 0, door + 1, sign - 0.12), [], 0.035, col.shade);
+    face(m.flat, f, oblong(door, 0, door + 1, sign - 0.12), [], 0.035, col.shade);
     face(m.near, f, oblong(door + 0.14, 0.75, door + 0.86, 2.1), [], 0.045, col.pane);
     outline(m.ink, f, oblong(door, 0, door + 1, sign - 0.12), 0.04);
   }
@@ -238,7 +239,7 @@ function grille(f: Frame, half: number, H: number) {
   const n = Math.max(1, Math.round(half / 1.6)), w = (half * 2) / n;
   for (let i = 0; i < n; i++) {
     const r = oblong(-half + i * w + 0.25, 0.9, -half + (i + 1) * w - 0.25, H - 0.9);
-    face(m.card, f, r, [], 0.035, col.dark);
+    face(m.flat, f, r, [], 0.035, col.dark);
     outline(m.ink, f, r, 0.04);
     for (let z = 1.2; z < H - 1; z += 0.3) m.fine.line(at(f, r[0][0], z, 0.04), at(f, r[1][0], z, 0.04));
   }
@@ -249,8 +250,8 @@ function plain(f: Frame, half: number, H: number, L: Look) {
   const n = Math.max(1, Math.round((half * 2) / 2.6)), w = (half * 2) / n;
   for (let i = 0; i < n; i++) {
     const c = -half + (i + 0.5) * w, door = i === n - 1 && n > 1, r = oblong(c - 0.5, door ? 0 : 1, c + 0.5, Math.min(2.8, H - 0.3));
-    face(m.card, f, oblong(c - 0.63, door ? 0 : 1, c + 0.63, Math.min(2.8, H - 0.3) + 0.16), [], 0.02, L.trim);
-    face(m.card, f, r, [], 0.035, door ? col.shade : col.pane);
+    face(m.flat, f, oblong(c - 0.63, door ? 0 : 1, c + 0.63, Math.min(2.8, H - 0.3) + 0.16), [], 0.02, L.trim);
+    face(m.flat, f, r, [], 0.035, door ? col.shade : col.pane);
     outline(m.ink, f, r, 0.04);
   }
 }

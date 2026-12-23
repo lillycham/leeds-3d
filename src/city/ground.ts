@@ -28,9 +28,15 @@ export function ground(city: City, height: Height, anisotropy: number, pits: Pt[
   map.anisotropy = anisotropy;
 
   const top = new PlaneGeometry(w, d, Math.round(w / 4), Math.round(d / 4)).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, 0, -(y0 + y1) / 2);
-  const p = top.getAttribute("position");
-  for (let i = 0; i < p.count; i++) p.setY(i, height(p.getX(i), -p.getZ(i)));
-  top.computeVertexNormals();
+  const p = top.getAttribute("position"), nor = top.getAttribute("normal");
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = -p.getZ(i);
+    p.setY(i, height(x, y));
+    // Analytical normals from the shared height field keep shading seamless across tile boundaries.
+    const dx = (height(x + 1, y) - height(x - 1, y)) / 2, dy = (height(x, y + 1) - height(x, y - 1)) / 2;
+    const l = Math.hypot(dx, 1, dy);
+    nor.setXYZ(i, -dx / l, 1 / l, dy / l);
+  }
   const board = new Mesh(top, new MeshLambertMaterial({ map, alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 }));
   board.receiveShadow = true;
 
@@ -47,7 +53,10 @@ export function ground(city: City, height: Height, anisotropy: number, pits: Pt[
 /** The cut edge round all the tiles, and the desk that the model stands on. */
 export function plinth([x0, y0, x1, y1]: Board, height: Height): Group {
   const side = new Sheet(), rim: Pt[] = [];
-  const n = 180, edge = (a: Pt, b: Pt) => { for (let i = 0; i < n; i++) rim.push([a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n]); };
+  const edge = (a: Pt, b: Pt) => {
+    const n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 4));
+    for (let i = 0; i < n; i++) rim.push([a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n]);
+  };
   const E = 0.03; // clear of the buildings that the edge cuts through
   edge([x0 - E, y0 - E], [x1 + E, y0 - E]); edge([x1 + E, y0 - E], [x1 + E, y1 + E]); edge([x1 + E, y1 + E], [x0 - E, y1 + E]); edge([x0 - E, y1 + E], [x0 - E, y0 - E]);
   side.walls([rim], -THICK, ([x, y]) => height(x, y), new Color("#efe8d6"), 0.94);

@@ -3,7 +3,8 @@ import type { Levels } from "./levels.ts";
 import type { Cut } from "./slice.ts";
 
 type Seg = [ax: number, ay: number, bx: number, by: number, floor?: number];
-const CELL = 4;
+type Solid = { poly: Poly; box: [number, number, number, number]; /** Water stops only those who are down beside it, not on a bridge. */ water?: boolean };
+const CELL = 4, SOLID_CELL = 16;
 const key = (i: number, j: number) => i * 4096 + j;
 
 export const inRing = (x: number, y: number, r: Pt[]) => {
@@ -27,7 +28,7 @@ const NEAR = 0.35;
 /** What a walker can and cannot pass through, on every floor. */
 export class Walls {
   private segs = new Map<number, Seg[]>();
-  private solids: { poly: Poly; box: [number, number, number, number]; /** Water stops only those who are down beside it, not on a bridge. */ water?: boolean }[] = [];
+  private solids = new Map<number, Solid[]>();
   board: City["board"];
   private levels?: Levels;
   /** The height that the last walk() ended at. */
@@ -46,11 +47,21 @@ export class Walls {
     const trunks = city.trees.map(([x, y]): Poly => [[[x - 0.2, y - 0.2], [x + 0.2, y - 0.2], [x + 0.2, y + 0.2], [x - 0.2, y + 0.2]]]);
     for (const poly of [...city.buildings.flatMap((b) => b.low ?? b.polys), ...trunks, ...extra]) {
       const xs = poly[0].map((p) => p[0]), ys = poly[0].map((p) => p[1]);
-      this.solids.push({ poly, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] });
+      this.addSolid({ poly, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] });
       for (const r of poly) r.forEach((p, i) => this.add([...p, ...r[(i + 1) % r.length]]));
     }
     for (const [a, b, floor] of lines) this.add([...a, ...b, floor]);
-    for (const poly of city.water ?? []) this.solids.push({ poly, water: true, box: [Math.min(...poly[0].map((p) => p[0])), Math.min(...poly[0].map((p) => p[1])), Math.max(...poly[0].map((p) => p[0])), Math.max(...poly[0].map((p) => p[1]))] });
+    for (const poly of city.water ?? []) this.addSolid({ poly, water: true, box: [Math.min(...poly[0].map((p) => p[0])), Math.min(...poly[0].map((p) => p[1])), Math.max(...poly[0].map((p) => p[0])), Math.max(...poly[0].map((p) => p[1]))] });
+  }
+
+  private addSolid(s: Solid) {
+    const i0 = Math.floor(s.box[0] / SOLID_CELL), i1 = Math.floor(s.box[2] / SOLID_CELL);
+    const j0 = Math.floor(s.box[1] / SOLID_CELL), j1 = Math.floor(s.box[3] / SOLID_CELL);
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+      const k = key(i, j), at = this.solids.get(k);
+      if (at) at.push(s);
+      else this.solids.set(k, [s]);
+    }
   }
 
   private add(s: Seg) {
@@ -76,7 +87,8 @@ export class Walls {
       const [px, py] = nearest(s, x, y);
       if (Math.hypot(x - px, y - py) < r) return false;
     }
-    return !this.solids.some(({ poly: [o, ...hs], box, water }) =>
+    const near = this.solids.get(key(Math.floor(x / SOLID_CELL), Math.floor(y / SOLID_CELL)));
+    return !near?.some(({ poly: [o, ...hs], box, water }) =>
       x > box[0] && x < box[2] && y > box[1] && y < box[3] && inRing(x, y, o) && !hs.some((h) => inRing(x, y, h)) && !(water && z > (this.levels?.ground(x, y) ?? 0) + 1));
   }
 

@@ -11,9 +11,11 @@ const HEADROOM = 2.9;
 /** Walls start a little below ground, so a slope never shows a gap. */
 const SUNK = 1;
 
-export function buildings(city: City, height: Height): Group {
+export type WallsInfo = ReturnType<typeof walls>;
+
+export function buildings(city: City, height: Height, known?: Map<Building, WallsInfo>): Group {
   const s = new Sheet();
-  for (const b of city.buildings) build(s, b, height);
+  for (const b of city.buildings) build(s, b, height, known?.get(b));
   const mesh = new Mesh(s.mesh(), paper);
   mesh.castShadow = mesh.receiveShadow = true;
   return new Group().add(mesh, new LineSegments(s.edges(), ink));
@@ -72,9 +74,9 @@ export function walls(b: Building, height: Height) {
   return { base, from, least, top, rim, steps };
 }
 
-function build(s: Sheet, b: Building, height: Height) {
+function build(s: Sheet, b: Building, height: Height, precomputed?: WallsInfo) {
   const look = card(b), wall = new Color(look.wall), roof = new Color(look.roof);
-  const { base, from, least, top, rim, steps } = walls(b, height), r = b.roof;
+  const { base, from, least, top, rim, steps } = precomputed ?? walls(b, height), r = b.roof;
   if (b.low) {
     for (const p of b.low) s.walls(p, base - SUNK, from, wall);
     for (const p of b.polys) s.cap(p, from, wall, true);
@@ -126,8 +128,14 @@ export function arcades(city: City, height: Height): Group {
     // Where two meet, the wider roof runs through and the narrower one stops at its edge.
     const wider = city.arcades.filter((o) => o.w > w);
     const side = line.map((p, i): Pt => {
-      const a = line[Math.max(0, i - 1)], b = line[Math.min(line.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l];
+      const prev = i > 0 ? line[i - 1] : undefined, next = i + 1 < line.length ? line[i + 1] : undefined;
+      const n0 = prev ? (() => { const l = Math.hypot(p[0] - prev[0], p[1] - prev[1]) || 1; return [-(p[1] - prev[1]) / l, (p[0] - prev[0]) / l] as Pt; })() : undefined;
+      const n1 = next ? (() => { const l = Math.hypot(next[0] - p[0], next[1] - p[1]) || 1; return [-(next[1] - p[1]) / l, (next[0] - p[0]) / l] as Pt; })() : undefined;
+      if (!n0) return n1 ?? [0, 1];
+      if (!n1) return n0;
+      const mx = n0[0] + n1[0], my = n0[1] + n1[1], d = Math.max(0.55, (mx * n0[0] + my * n0[1]) / (Math.hypot(mx, my) || 1));
+      const ml = Math.hypot(mx, my) || 1;
+      return [mx / ml / d, my / ml / d];
     });
     const row = (p: Pt, n: Pt) => {
       const z = height(...p) + h;

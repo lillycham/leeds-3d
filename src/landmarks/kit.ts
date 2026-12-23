@@ -1,6 +1,6 @@
 import { Color, Group, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, ShapeUtils, Vector2, Vector3 } from "three";
 import type { Font } from "three/addons/loaders/FontLoader.js";
-import type { Sheet } from "../city/mesh.ts";
+import { Sheet } from "../city/mesh.ts";
 import type { Pt } from "../city/types.ts";
 
 /** A flat bit of wall: `s` runs along it (left to right from outside), z is up, d is out from it. */
@@ -172,16 +172,32 @@ export function glaze(m: { card: Sheet; ink: Sheet }, f: Frame, hole: P2[], half
   if (!spring) bar(oblong(left, hi - 0.08, right, hi));
 }
 
+const WORD_CACHE = new WeakMap<Font, Map<string, { tris: P2[]; wide: number }>>();
+const ANY_COL = new Color();
+
 /** Words, centred on s, standing on the line z. */
 export function words(m: Sheet, f: Frame, font: Font, text: string, size: number, s: number, z: number, d: number, c: Color, spread = 1) {
-  const glyphs = [...text].map((ch) => ({ shapes: ch === " " ? [] : font.generateShapes(ch, size), wide: 0 }));
-  for (const g of glyphs) g.wide = g.shapes.length ? Math.max(...g.shapes.flatMap((x) => x.extractPoints(4).shape.map((p) => p.x))) + size * 0.1 * spread : size * 0.35;
+  let cache = WORD_CACHE.get(font);
+  if (!cache) WORD_CACHE.set(font, (cache = new Map()));
+  const glyphs = [...text].map((ch) => {
+    let g = cache!.get(ch);
+    if (!g) {
+      const flat = new Sheet(), tris: P2[] = [], F: Frame = { o: [0, 0], t: [1, 0], n: [0, -1], z: 0 };
+      let wide = 0;
+      for (const shape of ch === " " ? [] : font.generateShapes(ch, 1)) {
+        const { shape: o, holes } = shape.extractPoints(4), p = (r: { x: number; y: number }[]) => r.map((q): P2 => [q.x, q.y]);
+        face(flat, F, p(o), holes.map(p), 0, ANY_COL);
+        wide = Math.max(wide, ...o.map((q) => q.x));
+      }
+      for (let i = 0; i < flat.pos.length; i += 3) tris.push([flat.pos[i], flat.pos[i + 1]]);
+      cache!.set(ch, (g = { tris, wide }));
+    }
+    return { tris: g.tris, wide: ch === " " ? size * 0.35 : (g.wide + 0.1 * spread) * size };
+  });
   let x = s - glyphs.reduce((t, g) => t + g.wide, 0) / 2;
   for (const g of glyphs) {
-    for (const shape of g.shapes) {
-      const { shape: o, holes } = shape.extractPoints(4), move = (r: { x: number; y: number }[]) => r.map((p): P2 => [x + p.x, z + p.y]);
-      face(m, f, move(o), holes.map(move), d, c);
-    }
+    const pts = g.tris.map(([u, v]) => at(f, x + u * size, z + v * size, d));
+    for (let i = 0; i < pts.length; i += 3) m.tri(pts[i], pts[i + 1], pts[i + 2], c);
     x += g.wide;
   }
 }

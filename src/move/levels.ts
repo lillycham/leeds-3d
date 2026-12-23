@@ -9,31 +9,56 @@ export type Floor = { poly: Poly; z: number | Height; apart?: boolean };
 const STEP = 0.6;
 const over = (x: number, y: number, [o, ...holes]: Poly) => inRing(x, y, o) && !holes.some((h) => inRing(x, y, h));
 
+const CELL = 16;
+const cellKey = (i: number, j: number) => i * 4096 + j;
+type Box = [number, number, number, number];
+type IndexedFloor = Floor & { box: Box };
+type IndexedPit = { ring: Pt[]; box: Box };
+
 /** All the heights at which someone can stand. */
 export class Levels {
   ground: Height;
-  private floors: (Floor & { box: [number, number, number, number] })[];
-  private pits: Pt[][];
+  private floors = new Map<number, IndexedFloor[]>();
+  private pits = new Map<number, IndexedPit[]>();
 
   /** `pits` are holes in the ground, where only floors count. */
   constructor(ground: Height, floors: Floor[] = [], pits: Pt[][] = []) {
     this.ground = ground;
-    this.pits = [];
-    this.floors = [];
     this.put(floors, pits);
+  }
+
+  private index<T extends { box: Box }>(map: Map<number, T[]>, item: T) {
+    const i0 = Math.floor(item.box[0] / CELL), i1 = Math.floor(item.box[2] / CELL);
+    const j0 = Math.floor(item.box[1] / CELL), j1 = Math.floor(item.box[3] / CELL);
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+      const k = cellKey(i, j), list = map.get(k);
+      if (list) list.push(item);
+      else map.set(k, [item]);
+    }
   }
 
   /** Puts in the floors of another tile. */
   put(floors: Floor[], pits: Pt[][] = []) {
-    this.pits.push(...pits);
-    this.floors.push(...floors.map((f) => { const xs = f.poly[0].map((p) => p[0]), ys = f.poly[0].map((p) => p[1]); return { ...f, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] } as Floor & { box: [number, number, number, number] }; }));
+    for (const ring of pits) {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const [x, y] of ring) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      this.index(this.pits, { ring, box: [x0, y0, x1, y1] });
+    }
+    for (const f of floors) {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const [x, y] of f.poly[0]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      this.index(this.floors, { ...f, box: [x0, y0, x1, y1] });
+    }
   }
 
   /** The heights at one place: the one that you come to from the street first, if there is one, then those that stand apart from it. */
   all(x: number, y: number) {
-    let main = this.pits.some((p) => inRing(x, y, p)) ? -Infinity : this.ground(x, y);
+    const k = cellKey(Math.floor(x / CELL), Math.floor(y / CELL));
+    const pits = this.pits.get(k);
+    let main = pits?.some((p) => x >= p.box[0] && x <= p.box[2] && y >= p.box[1] && y <= p.box[3] && inRing(x, y, p.ring)) ? -Infinity : this.ground(x, y);
     const apart: number[] = [];
-    for (const f of this.floors) {
+    const floors = this.floors.get(k);
+    if (floors) for (const f of floors) {
       if (x < f.box[0] || x > f.box[2] || y < f.box[1] || y > f.box[3] || !over(x, y, f.poly)) continue;
       const z = typeof f.z === "number" ? f.z : f.z(x, y);
       if (f.apart) apart.push(z);

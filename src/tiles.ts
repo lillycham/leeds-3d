@@ -37,7 +37,7 @@ export function build(city: City, height: Height, levels: Levels, roman: Font): 
   levels.put([...special.flatMap((l) => l.floors), ...air.floors], special.flatMap((l) => l.pits ?? []));
   // One set of cuts through the landmarks serves twice: to stop the walker, and to keep plain windows from behind them.
   const cuts = slice(models, levels, [0.5, 1, ...ABOVE, 1.65]), plots = new Plots(city, height, FLOORED);
-  const street = fronts(plots, height, cover([1, ...ABOVE].map((up, i) => ({ up, lines: cuts[i + 1] }))), roman), plain = buildings(city, height);
+  const street = fronts(plots, height, cover([1, ...ABOVE].map((up, i) => ({ up, lines: cuts[i + 1] }))), roman), plain = buildings(city, height, plots.walls);
   return {
     city, special, plots, plain, street: street.group, air: air.group,
     solid: [...models, street.group, plain, air.group],

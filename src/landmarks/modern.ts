@@ -103,7 +103,11 @@ export function kerb(m: Sheets, height: Height, line: Pt[], tall: number, thick:
 
 /** The finished landmark. Close detail shows within `reach` metres of a place, at the angle of view of the walk. */
 export function finish(m: Sheets, near: { at: Pt; reach: number }[], rest: Partial<Landmark> & { floors?: Floor[]; rails?: Cut[]; solids?: Poly[] } = {}): Landmark {
-  const body = new Mesh(m.card.mesh(), paper), detail = new LineSegments(m.fine.edges(), fineInk), spots = near.map((n) => ({ ...n, p: new Vector3(n.at[0], 12, -n.at[1]) }));
+  const body = new Mesh(m.card.mesh(), paper), detail = new LineSegments(m.fine.edges(), fineInk);
+  let y0 = Infinity, y1 = -Infinity;
+  for (let i = 1; i < m.card.pos.length; i += 3) { const y = m.card.pos[i]; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  const midY = y0 < y1 ? (y0 + y1) / 2 : 12;
+  const spots = near.map((n) => ({ ...n, p: new Vector3(n.at[0], midY, -n.at[1]) }));
   body.castShadow = body.receiveShadow = true;
   return {
     solids: [], floors: [], ...rest,

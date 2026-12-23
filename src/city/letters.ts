@@ -4,12 +4,19 @@ import { at, face, type Frame, type P2 } from "../landmarks/kit.ts";
 import { Sheet } from "./mesh.ts";
 
 const ANY = new Color(); // the shapes are kept without a colour
+type Glyph = { tris: P2[]; wide: number };
+const CACHE = new WeakMap<Font, Map<string, Glyph>>();
 
-/** Words cut from card. Each letter is worked out once, since the same few come up thousands of times. */
+/** Words cut from card. Each letter is worked out once per font, since the same few come up thousands of times. */
 export class Letters {
-  private made = new Map<string, { tris: P2[]; wide: number }>();
+  private made: Map<string, Glyph>;
   private font: Font;
-  constructor(font: Font) { this.font = font; }
+  constructor(font: Font) {
+    this.font = font;
+    let c = CACHE.get(font);
+    if (!c) CACHE.set(font, (c = new Map()));
+    this.made = c;
+  }
 
   private glyph(ch: string) {
     let g = this.made.get(ch);

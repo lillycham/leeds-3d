@@ -1,7 +1,7 @@
 // Deals out the walls of the plain buildings: which stretch is which shop, and how many floors go above it.
 import { Path } from "../landmarks/kit.ts";
 import { inRing } from "../move/walls.ts";
-import { walls } from "./buildings.ts";
+import { walls, type WallsInfo } from "./buildings.ts";
 import type { Height } from "./ground.ts";
 import { distance } from "./line.ts";
 import type { Building, City, Poly, Pt, Shop, Street } from "./types.ts";
@@ -24,7 +24,7 @@ const bounds = (r: Pt[], d: number): Box => [Math.min(...r.map((p) => p[0])) - d
 
 type Box = [x0: number, y0: number, x1: number, y1: number];
 type Near = { s: Street; box: Box };
-type Known = { b: Building; box: Box; top: (p: Pt) => number; from: number };
+type Known = { b: Building; box: Box; info: WallsInfo; top: (p: Pt) => number; from: number };
 const CELL = 8, cell = (x: number, y: number) => Math.floor(x / CELL) * 4096 + Math.floor(y / CELL);
 const inside = ([x, y]: Pt, p: Poly) => inRing(x, y, p[0]) && !p.slice(1).some((h) => inRing(x, y, h));
 const turn = (a: Pt, b: Pt, c: Pt) => Math.abs(Math.atan2((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]), (b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1])));
@@ -48,6 +48,7 @@ export function runs(ring: Pt[]): Pt[][] {
 
 export class Plots {
   houses: House[] = [];
+  walls = new Map<Building, WallsInfo>();
   private known = new Map<Building, Known>();
   private cells = new Map<number, Known[]>();
   private closed: string[];
@@ -58,8 +59,9 @@ export class Plots {
     this.closed = closed;
     this.height = height;
     for (const b of city.buildings) {
-      const { top, from } = walls(b, height), k: Known = { b, box: bounds(b.polys.flatMap((p) => p[0]), 0), top, from };
+      const info = walls(b, height), k: Known = { b, box: bounds(b.polys.flatMap((p) => p[0]), 0), info, top: info.top, from: info.from };
       this.known.set(b, k);
+      this.walls.set(b, info);
       for (let x = k.box[0]; x < k.box[2] + CELL; x += CELL) for (let y = k.box[1]; y < k.box[3] + CELL; y += CELL) { const c = cell(x, y), l = this.cells.get(c); if (l) l.push(k); else this.cells.set(c, [k]); }
     }
     const named = city.streets.filter((s) => s.name).map((s): Near => ({ s, box: bounds(s.line, s.w / 2 + 1.5) })), faces: { b: Building; path: Path; looks: (Street | undefined)[]; step: number }[] = [];

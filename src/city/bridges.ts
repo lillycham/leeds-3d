@@ -23,8 +23,18 @@ function one(m: Sheet, { line, w, kind }: Bridge, lift: number, height: Height, 
   const top = /footway|path|steps|cycleway/.test(kind) ? col.path : col.road;
   // The two edges, mitred at the bends. A little above the ground at the ends, so that the road does not fight with the map.
   const side = (sg: number) => line.map(([x, y], i): Pt => {
-    const a = line[Math.max(0, i - 1)], b = line[Math.min(line.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-    return [x - ((b[1] - a[1]) / l) * sg * w / 2, y + ((b[0] - a[0]) / l) * sg * w / 2];
+    const prev = i > 0 ? line[i - 1] : undefined, next = i + 1 < line.length ? line[i + 1] : undefined;
+    const n0 = prev ? (() => { const l = Math.hypot(x - prev[0], y - prev[1]) || 1; return [-(y - prev[1]) / l, (x - prev[0]) / l] as Pt; })() : undefined;
+    const n1 = next ? (() => { const l = Math.hypot(next[0] - x, next[1] - y) || 1; return [-(next[1] - y) / l, (next[0] - x) / l] as Pt; })() : undefined;
+    let nx: number, ny: number;
+    if (!n0) [nx, ny] = n1 ?? [0, 1];
+    else if (!n1) [nx, ny] = n0;
+    else {
+      const mx = n0[0] + n1[0], my = n0[1] + n1[1], ml = Math.hypot(mx, my) || 1;
+      const d = Math.max(0.55, (mx * n0[0] + my * n0[1]) / ml);
+      nx = mx / ml / d; ny = my / ml / d;
+    }
+    return [x + nx * sg * w / 2, y + ny * sg * w / 2];
   });
   const L = side(1), R = side(-1), z = line.map((p) => p[2] + lift);
   // Where nobody could stand under it, it is a solid ramp down to the ground.

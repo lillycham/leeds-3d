@@ -6,6 +6,8 @@ import type { Height } from "./ground.ts";
 import { inRing } from "../move/walls.ts";
 import type { City, Pt } from "./types.ts";
 
+const nameMat = new MeshLambertMaterial({ color: INK, transparent: true, opacity: 0.78, depthWrite: false });
+
 /** One name per street, laid on the ground along its longest straight run, if it fits and is not in a room. */
 export function names(city: City, font: Font, height: Height, skip: string[] = [], rooms: Pt[][] = []): Group {
   const best = new Map<string, { a: Pt; b: Pt; l: number; w: number }>();
@@ -46,7 +48,7 @@ export function names(city: City, font: Font, height: Height, skip: string[] = [
     out.push(g);
   }
   if (!out.length) return new Group();
-  const mesh = new Mesh(mergeGeometries(out), new MeshLambertMaterial({ color: INK, transparent: true, opacity: 0.78, depthWrite: false }));
+  const mesh = new Mesh(mergeGeometries(out), nameMat);
   mesh.receiveShadow = true;
   return new Group().add(mesh);
 }

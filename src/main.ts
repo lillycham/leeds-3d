@@ -29,7 +29,7 @@ const [bx, by] = [city.board[2] - city.board[0], city.board[3] - city.board[1]];
 const board: City["board"] = [city.board[0] - bx, city.board[1] - 2 * by, city.board[2] + bx, city.board[3] + by];
 scene.add(plinth(board, height));
 /** The tiles so far. The middle one is there from the start. */
-const tiles: Built[] = [], boxes: Box3[] = [], thinned: ReturnType<typeof lay>["less"][] = [], solid: Object3D[] = [];
+const tiles: Built[] = [], boxes: Box3[] = [], thinned: ReturnType<typeof lay>["less"][] = [];
 /** All the streets so far, for the label. */
 const all: City = { ...city, board, streets: [] };
 /** Sends all of a tile to the graphics card now. Otherwise each part goes when it first shows, and the walk stutters. */
@@ -52,9 +52,9 @@ function upload(group: Object3D) {
 }
 function add(tile: City) {
   const made = build(tile, height, levels, roman), { group, box, less } = lay(made, height, italic, renderer.capabilities.getMaxAnisotropy());
-  tiles.push(made); boxes.push(box); thinned.push(less); solid.push(...made.solid); all.streets.push(...tile.streets);
+  tiles.push(made); boxes.push(box); thinned.push(less); all.streets.push(...tile.streets);
   scene.add(group);
-  return { made, group };
+  return { made, group, box };
 }
 const { made: { special, lines }, group: centre } = add(city);
 
@@ -85,7 +85,7 @@ function shade(at: Vector3, far: number) {
   sun.position.copy(p).addScaledVector(SUN, 1600);
   Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 10, far: 3400 });
   sun.shadow.camera.updateProjectionMatrix();
-  sun.shadow.normalBias = 0.35 * Math.max(0.5, reach / 420);
+  sun.shadow.normalBias = 0.2 * Math.max(0.45, reach / 420);
   renderer.shadowMap.needsUpdate = true;
 }
 
@@ -125,10 +125,18 @@ function ask() {
       controls.update(); // fires "change", and so asks again, while damping settles
       // Nothing is nearer than the closest tile, so move the near plane out. Depth precision depends on it.
       const n = Math.max(1, Math.min(camera.position.y + 8, ...boxes.map((b) => b.distanceToPoint(camera.position))) * 0.9);
-      if (Math.abs(n - camera.near) > camera.near * 0.05) near(n);
+      if (Math.abs(n - camera.near) > camera.near * 0.05) clipPlanes(n, 9000);
       shade(controls.target, controls.getDistance() * 0.75);
     }
-    else { const busy = walker.step(now); pace(now, busy && walker.mode === "walking"); if (busy) ask(); }
+    else {
+      const busy = walker.step(now);
+      if (walker.mode === "flying") {
+        const n = Math.max(0.25, Math.min(camera.position.y + 8, ...boxes.map((b) => b.distanceToPoint(camera.position))) * 0.9);
+        if (Math.abs(n - camera.near) > camera.near * 0.05) clipPlanes(n, 9000);
+      } else if (camera.near !== 0.25 || camera.far !== 2600) clipPlanes(0.25, 2600);
+      pace(now, busy && walker.mode === "walking");
+      if (busy) ask();
+    }
     if (walker.mode !== "off") shade(camera.position, 150);
     if (walker.mode === "walking") place.textContent = rooms.find((r) => camera.position.y > (r.above ?? -Infinity) && camera.position.y < (r.below ?? Infinity) && inRing(camera.position.x, -camera.position.z, r.poly))?.name ?? walker.street;
     const time = new Date(clock());
@@ -157,7 +165,6 @@ function down(x: number, y: number) {
   grab();
   bells.wake();
   controls.enabled = false;
-  near(0.2);
   sun.shadow.radius = CRISP;
   go.textContent = "Back to model (Esc)";
   go.title = "";
@@ -176,8 +183,9 @@ function up() {
     ask();
   });
 }
-function near(d: number) {
-  camera.near = d;
+function clipPlanes(near: number, far: number) {
+  camera.near = near;
+  camera.far = far;
   camera.updateProjectionMatrix();
 }
 const walkHelp = go.title;
@@ -205,7 +213,8 @@ canvas.addEventListener("pointerup", (e) => {
   if (!press || Math.hypot(e.clientX - press.x, e.clientY - press.y) > 5) return;
   const ray = new Raycaster();
   ray.setFromCamera(new Vector2((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2), camera);
-  const p = ray.intersectObjects(solid).find((h) => "isMesh" in h.object)?.point;
+  const targets = tiles.flatMap((t, i) => (ray.ray.intersectsBox(boxes[i]) ? t.solid : []));
+  const p = ray.intersectObjects(targets).find((h) => "isMesh" in h.object)?.point;
   const [x0, y0, x1, y1] = walls.board;
   if (p && p.x > x0 && p.x < x1 && -p.z > y0 && -p.z < y1) down(p.x, -p.z);
 });
@@ -231,11 +240,13 @@ ask();
 for (const next of rest) {
   const tile = await next;
   await new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
-  const { made, group } = add(tile);
+  const { made, group, box } = add(tile);
   upload(group);
   walls.put(tile, made.special.flatMap((l) => l.solids), made.lines);
   rooms.push(...made.special.flatMap((l) => l.rooms ?? []));
-  lit.reach = 0; // new roofs, new shadows
+  bells.add(made.special.flatMap((l) => l.chime ?? []));
+  // Only redraw shadows if the new tile actually overlaps the current shadow area.
+  if (box.min.x <= lit.at.x + lit.reach && box.max.x >= lit.at.x - lit.reach && box.min.z <= lit.at.z + lit.reach && box.max.z >= lit.at.z - lit.reach) lit.reach = 0;
   ask();
 }
 if (import.meta.env.DEV) Object.assign(window, { view: { renderer, scene, camera, controls, ask, walker, down, tiles, sun } });

@@ -15,7 +15,19 @@ export class Bells {
   private outs: AudioNode[] = [];
   private minute = NaN;
 
-  constructor(chimes: Chime[]) { this.chimes = chimes; }
+  constructor(chimes: Chime[]) { this.chimes = [...chimes]; }
+
+  /** Adds chimes from tiles that finish loading later. */
+  add(chimes: Chime[]) {
+    for (const c of chimes) {
+      this.chimes.push(c);
+      if (this.audio) {
+        const p = new PannerNode(this.audio, { panningModel: "HRTF", distanceModel: "inverse", refDistance: 7, rolloffFactor: 1.5, positionX: c.from.x, positionY: c.from.y, positionZ: c.from.z });
+        p.connect(this.audio.destination);
+        this.outs.push(p);
+      }
+    }
+  }
 
   wake() {
     if (!this.audio) {

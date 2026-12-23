@@ -42,6 +42,7 @@ export class Walker {
   private drift: [x: number, y: number] = [0, 0];
   private flight?: { from: View; to: View; start: number; then: () => void };
   private last = 0;
+  private streetCache?: { x: number; y: number; count: number; name: string };
   private camera: PerspectiveCamera;
   private canvas: HTMLCanvasElement;
   private city: City;
@@ -101,12 +102,15 @@ export class Walker {
 
   /** The named street, arcade or yard underfoot. */
   get street() {
+    const c = this.streetCache;
+    if (c && c.count === this.city.streets.length && Math.hypot(this.at[0] - c.x, this.at[1] - c.y) < 0.5) return c.name;
     let best = "", d = Infinity;
     for (const s of this.city.streets) {
       if (!s.name) continue;
       const off = distance(this.at, s.line) - s.w / 2;
       if (off < 4 && off < d) { d = off; best = s.name; }
     }
+    this.streetCache = { x: this.at[0], y: this.at[1], count: this.city.streets.length, name: best };
     return best;
   }
 
