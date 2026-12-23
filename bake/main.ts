@@ -8,6 +8,7 @@ import { CHANGED, FRONT_HEIGHTS, HEIGHTS } from "./overrides.ts";
 import { toGrid } from "./project.ts";
 import { ARCADES, STREET_WIDTH, YARD_WIDTH } from "./streets.ts";
 import { ATRIUM, TO_BRIGGATE } from "../src/landmarks/atrium.ts";
+import { strip } from "../src/landmarks/railway.ts";
 import { distance } from "../src/city/line.ts";
 import type { Building, Cap, City, Roof, Street, Trim, Windows } from "../src/city/types.ts";
 
@@ -64,6 +65,9 @@ function shape(el: El): Poly[] {
 
 // --- Buildings -------------------------------------------------------------
 
+/** "Under Arches" is the viaduct, mapped as a building. */
+const VIADUCT = 438512415, railway = strip();
+
 type Raw = { id: number; tags: Tags; polys: Poly[]; area: number; part: boolean };
 const raw: Raw[] = [];
 for (const el of els) {
@@ -73,7 +77,8 @@ for (const el of els) {
   if (!part && (!t.building || t.building === "no" || t.building === "roof")) continue;
   if (t["building:part"] === "roof") continue;
   if (Number(t.layer ?? 0) < 0) continue; // shops mapped inside Trinity's lower floors
-  const polys = meet(shape(el), boardPoly);
+  if (el.id === VIADUCT) continue;
+  const polys = minus(meet(shape(el), boardPoly), [railway]);
   const a = area(polys);
   if (a > 3) raw.push({ id: el.id, tags: t, polys, area: a, part });
 }
