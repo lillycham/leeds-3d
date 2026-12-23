@@ -49,6 +49,12 @@ import { varieties } from "./varieties.ts";
 import { belgrave } from "./belgrave.ts";
 import { arena } from "./arena.ts";
 import { stJohns } from "./stjohns.ts";
+import { ballet } from "./ballet.ts";
+import { busStation } from "./busstation.ts";
+import { playhouse } from "./playhouse.ts";
+import { quarryHouse } from "./quarryhouse.ts";
+import { soyo } from "./soyo.ts";
+import { stPeters } from "./stpeters.ts";
 
 /** Where one room is over another, `above` or `below` says at which height the name changes. */
 export type Room = { name: string; poly: Pt[]; above?: number; below?: number };
@@ -102,7 +108,7 @@ const MORE: Record<string, Maker[]> = {
   ssw: [velocity],
   sw: [river, platforms, vaults, southEntrance],
   nw: [townHall, library, gallery, civicHall, square, museum, cathedral],
-  e: [minster],
+  e: [minster, playhouse, quarryHouse, stPeters, ballet, busStation, soyo],
   n: [grand, stJohns, arena],
   s: [river, calls, riverBridges(["Leeds Bridge", "Centenary Bridge"]), bridgeHouse],
   se: [porchGone, river, riverBridges(["Crown Point Bridge"]), armouries],
