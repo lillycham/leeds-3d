@@ -24,8 +24,10 @@ const between = (table: [s: number, v: number][]) => (s: number) => {
 export const north = between([[-196, -9], [-163, -11], [-123, -10], [-103, -7], [-83, -3.5], [-70, -2]]);
 export const south = between([[-196, 29], [-163, 22.5], [-143, 19], [-123, 16], [-103, 14], [-62, 12.5], [-23, 11], [-8, 8], [19, 7]]);
 export const deck = between([[-196, 10.3], [-123, 10.7], [-62, 11], [0, 11.1], [290, 11.1], [330, 10.6], [380, 10.2], [410, 9.95], [480, 10.1], [520, 10.4], [600, 10.9], [690, 11.1], [760, 11.7], [855, 11.6]]);
-/** The middles of the tracks. More of them join towards the station. */
-export const TRACKS: { d: number; from: number; to: number }[] = [{ d: 0.2, from: FROM, to: TO }, { d: 4.6, from: FROM, to: TO }, { d: 9, from: FROM, to: -30 }, { d: 13.4, from: FROM, to: -122 }, { d: -4.4, from: FROM, to: -106 }];
+/** Where the many tracks of the station have come together. West of this the model of the station draws them, as they are on the map. */
+export const JOIN = -93;
+/** The middles of the tracks. */
+export const TRACKS: { d: number; from: number; to: number }[] = [{ d: 0.2, from: JOIN, to: TO }, { d: 4.6, from: JOIN, to: TO }, { d: 9, from: JOIN, to: -30 }];
 
 /** The ground that the viaduct takes up, a little wide so that no wall shares its face. */
 export function strip(): Poly {

@@ -99,7 +99,7 @@ function ask() {
     }
     else if (walker.step(now)) ask();
     if (walker.mode !== "off") shade(camera.position, 150);
-    if (walker.mode === "walking") place.textContent = rooms.find((r) => inRing(camera.position.x, -camera.position.z, r.poly))?.name ?? walker.street;
+    if (walker.mode === "walking") place.textContent = rooms.find((r) => camera.position.y > (r.above ?? -Infinity) && camera.position.y < (r.below ?? Infinity) && inRing(camera.position.x, -camera.position.z, r.poly))?.name ?? walker.street;
     const time = new Date(clock());
     let moving = false;
     for (const t of tiles) moving = t.update(camera, time) || moving;

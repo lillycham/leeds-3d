@@ -53,6 +53,6 @@ export function build(city: City, height: Height, levels: Levels, roman: Font): 
 export function lay(tile: Built, height: Height, italic: Font, anisotropy: number) {
   const { city } = tile, base = ground(city, height, anisotropy, tile.special.flatMap((l) => l.pits ?? []));
   tile.solid.push(base);
-  const group = new Group().add(...tile.solid, names(city, italic, height, FLOORED), arcades(city, height), trees(city, height));
+  const group = new Group().add(...tile.solid, names(city, italic, height, FLOORED, tile.special.flatMap((l) => l.rooms ?? []).map((r) => r.poly)), arcades(city, height), trees(city, height));
   return { group, box: new Box3().setFromObject(group) };
 }

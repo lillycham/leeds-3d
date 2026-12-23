@@ -3,10 +3,11 @@ import type { Font } from "three/addons/loaders/FontLoader.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { INK } from "../paper.ts";
 import type { Height } from "./ground.ts";
+import { inRing } from "../move/walls.ts";
 import type { City, Pt } from "./types.ts";
 
-/** One name per street, laid on the ground along its longest straight run, if it fits. */
-export function names(city: City, font: Font, height: Height, skip: string[] = []): Group {
+/** One name per street, laid on the ground along its longest straight run, if it fits and is not in a room. */
+export function names(city: City, font: Font, height: Height, skip: string[] = [], rooms: Pt[][] = []): Group {
   const best = new Map<string, { a: Pt; b: Pt; l: number; w: number }>();
   for (const s of city.streets) {
     if (!s.name || skip.includes(s.name)) continue;
@@ -40,7 +41,7 @@ export function names(city: City, font: Font, height: Height, skip: string[] = [
       p.setXYZ(i, x, height(x, y) + 0.04, -y);
       n[i * 3 + 1] = 1;
     }
-    if (!inside) continue;
+    if (!inside || rooms.some((r) => inRing((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, r))) continue;
     g.setAttribute("normal", new BufferAttribute(n, 3));
     out.push(g);
   }
