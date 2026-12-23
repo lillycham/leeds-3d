@@ -8,9 +8,13 @@ const EYE = 1.65;
 const RADIUS = 0.35;
 const PACE = 4; // m/s: brisker than life, or the board feels endless
 const RUN = 10;
+// Movement as in the Source engine, with its numbers. One of its units is 0.01905 m.
+// In the air only the speed along the keys is limited, not the whole. So a turn into a strafe adds speed, and a jump on landing keeps it.
+const UNIT = 0.01905, TICK = 0.015; // s. A fixed step, or a faster screen would gain more speed
+const FRICTION = 4, STOP = 100 * UNIT, ACCELERATE = 10, AIR = 30 * UNIT, GRAVITY = 800 * UNIT, FASTEST = 3500 * UNIT;
 const TURN = 1.7; // radians a second with the cursor right at the edge
 const FLIGHT = 1500; // ms
-const HOP = 5, FALL = 12; // m/s, m/s2: about a metre up, which stays under the yard ceilings
+const HOP = 5.63; // m/s: about a metre up, which stays under the yard ceilings
 const KEYS: Record<string, [forward: number, right: number]> = {
   KeyW: [1, 0], ArrowUp: [1, 0], KeyS: [-1, 0], ArrowDown: [-1, 0],
   KeyA: [0, -1], ArrowLeft: [0, -1], KeyD: [0, 1], ArrowRight: [0, 1],
@@ -31,6 +35,10 @@ export class Walker {
   private held = new Set<string>();
   private lift = 0; // metres off the ground
   private rise = 0;
+  private hop = false; // Space went down since the last tick
+  private vel: Pt = [0, 0];
+  private owed = 0; // seconds not yet stepped
+  private was = new Vector3(); // the eye one tick ago
   private drift: [x: number, y: number] = [0, 0];
   private flight?: { from: View; to: View; start: number; then: () => void };
   private last = 0;
@@ -49,7 +57,7 @@ export class Walker {
       e.preventDefault();
       if (!this.moving) this.last = performance.now();
       this.held.add(e.code);
-      if (e.code === "Space" && !this.lift) this.rise = HOP; // here, not in step(): a quick tap can be over before the next frame
+      if (e.code === "Space" && !e.repeat && !this.lift) this.hop = true; // a quick tap can be over before the next frame
       ask();
     });
     addEventListener("keyup", (e) => this.held.delete(e.code));
@@ -75,7 +83,7 @@ export class Walker {
     if (!spot) return false;
     this.at = spot;
     this.z = this.height(...spot);
-    this.lift = this.rise = 0;
+    this.halt();
     this.yaw = this.along(spot);
     this.pitch = 0.04;
     const to: View = { pos: this.eye(), yaw: this.yaw, pitch: this.pitch, fov: 62 };
@@ -86,6 +94,7 @@ export class Walker {
   leave(pos: Vector3, target: Vector3, fov: number, landed: () => void) {
     this.held.clear();
     this.drift = [0, 0];
+    this.halt();
     const d = target.clone().sub(pos).normalize();
     this.fly({ pos: pos.clone(), yaw: Math.atan2(-d.x, -d.z), pitch: Math.asin(d.y), fov }, () => { this.mode = "off"; landed(); });
   }
@@ -118,26 +127,57 @@ export class Walker {
     const dt = Math.min(0.1, Math.max(0, now - this.last) / 1000);
     this.last = now;
     if (this.drift[0] || this.drift[1]) this.look(this.drift[0] * TURN * dt, this.drift[1] * TURN * 0.5 * dt);
-    let f = 0, r = 0;
-    for (const k of this.held) if (KEYS[k]) { f += KEYS[k][0]; r += KEYS[k][1]; }
-    if (this.lift || this.rise) {
-      this.lift = Math.max(0, this.lift + this.rise * dt - (FALL * dt * dt) / 2);
-      this.rise = this.lift ? this.rise - FALL * dt : this.held.has("Space") ? HOP : 0; // hold it to keep hopping
-      this.place();
-    }
-    const l = Math.hypot(f, r);
-    if (l) {
-      const v = ((this.held.has("ShiftLeft") || this.held.has("ShiftRight") ? RUN : PACE) * dt) / l;
-      const s = Math.sin(this.yaw), c = Math.cos(this.yaw);
-      this.at = this.walls.walk(this.at, (-s * f + c * r) * v, (c * f + s * r) * v, RADIUS, this.z);
-      this.z = this.height(...this.at, this.z);
-      this.place();
-    }
+    for (this.owed += dt; this.owed >= TICK; this.owed -= TICK) this.tick();
+    if (!this.moving) { this.was = this.eye(); this.owed = 0; }
+    this.place();
     return true;
   }
 
+  /** One step of Source's walk: jump, friction, acceleration, move, gravity. A jump comes before friction, so a hop on landing loses nothing. */
+  private tick() {
+    this.was = this.eye();
+    if (!this.lift && (this.hop || this.held.has("Space"))) { this.rise = HOP; this.lift = 1e-6; }
+    this.hop = false;
+    const air = this.lift > 0, speed = Math.hypot(...this.vel);
+    if (!air && speed) {
+      const left = Math.max(0, speed - Math.max(speed, STOP) * FRICTION * TICK) / speed;
+      this.vel = [this.vel[0] * left, this.vel[1] * left];
+    }
+    let f = 0, r = 0;
+    for (const k of this.held) if (KEYS[k]) { f += KEYS[k][0]; r += KEYS[k][1]; }
+    const l = Math.hypot(f, r);
+    if (l) {
+      const s = Math.sin(this.yaw), c = Math.cos(this.yaw), x = (-s * f + c * r) / l, y = (c * f + s * r) / l;
+      const wish = this.held.has("ShiftLeft") || this.held.has("ShiftRight") ? RUN : PACE;
+      const room = (air ? Math.min(wish, AIR) : wish) - (this.vel[0] * x + this.vel[1] * y);
+      const add = Math.max(0, Math.min(room, ACCELERATE * wish * TICK));
+      this.vel = [this.vel[0] + x * add, this.vel[1] + y * add];
+    }
+    const v = Math.hypot(...this.vel);
+    if (v) {
+      const k = Math.min(1, FASTEST / v), dx = this.vel[0] * k * TICK, dy = this.vel[1] * k * TICK, [x, y] = this.at, z = this.z;
+      this.at = this.walls.walk(this.at, dx, dy, RADIUS, this.z);
+      this.z = this.height(...this.at, this.z);
+      if (this.lift) this.lift = Math.max(0, this.lift + z - this.z); // in the air the height holds while the ground slopes away
+      // A wall takes the speed that went into it and leaves the rest.
+      const mx = this.at[0] - x, my = this.at[1] - y;
+      if (Math.hypot(mx - dx, my - dy) > 1e-9) { const n = Math.min(1, (v * k * TICK) / (Math.hypot(mx, my) || 1)); this.vel = [(mx * n) / TICK, (my * n) / TICK]; }
+    }
+    if (air) {
+      this.lift = Math.max(0, this.lift + this.rise * TICK - (GRAVITY * TICK * TICK) / 2);
+      this.rise = this.lift ? this.rise - GRAVITY * TICK : 0;
+    }
+  }
+
+  private halt() {
+    this.lift = this.rise = this.owed = 0;
+    this.hop = false;
+    this.vel = [0, 0];
+    this.was = this.eye();
+  }
+
   private get moving() {
-    return this.lift > 0 || this.rise > 0 || this.drift[0] !== 0 || this.drift[1] !== 0 || [...this.held].some((k) => KEYS[k]);
+    return this.lift > 0 || this.hop || this.vel[0] !== 0 || this.vel[1] !== 0 || this.drift[0] !== 0 || this.drift[1] !== 0 || [...this.held].some((k) => KEYS[k]);
   }
 
   private look(right: number, down: number) {
@@ -150,8 +190,9 @@ export class Walker {
     return new Vector3(this.at[0], this.z + EYE + this.lift, -this.at[1]);
   }
 
+  /** Puts the camera between the last two ticks, so motion is smooth at any frame rate. */
   private place() {
-    this.camera.position.copy(this.eye());
+    this.camera.position.lerpVectors(this.was, this.eye(), this.owed / TICK);
     this.camera.rotation.set(this.pitch, this.yaw, 0, "YXZ");
   }
 
