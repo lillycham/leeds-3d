@@ -33,6 +33,12 @@ import { library } from "./library.ts";
 import { museum } from "./museum.ts";
 import { square } from "./square.ts";
 import { townHall } from "./townhall.ts";
+import { armouries } from "./armouries.ts";
+import { bridgeHouse } from "./bridgehouse.ts";
+import { calls } from "./calls.ts";
+import { minster, porchGone } from "./minster.ts";
+import { river } from "./river.ts";
+import { riverBridges } from "./riverbridges.ts";
 import { trinity } from "./trinity.ts";
 import { vaults } from "./vaults.ts";
 import { viaduct } from "./viaduct.ts";
@@ -84,8 +90,11 @@ type Maker = (city: City, height: Height, roman: Font) => Landmark;
 const MORE: Record<string, Maker[]> = {
   c: [quarter, thornton, queens, central, (_, height) => trinity(height), viaduct],
   w: [gateway, citySquare, postOffice],
-  sw: [platforms, vaults, southEntrance],
+  sw: [river, platforms, vaults, southEntrance],
   nw: [townHall, library, gallery, civicHall, square, museum, cathedral],
+  e: [minster],
+  s: [river, calls, riverBridges(["Leeds Bridge", "Centenary Bridge"]), bridgeHouse],
+  se: [porchGone, river, riverBridges(["Crown Point Bridge"]), armouries],
 };
 
 /** Takes the buildings and arcade roofs we have a proper model for out of the city, and returns those models. */
