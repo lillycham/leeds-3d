@@ -41,6 +41,7 @@ import { river } from "./river.ts";
 import { riverBridges } from "./riverbridges.ts";
 import { trinity } from "./trinity.ts";
 import { vaults } from "./vaults.ts";
+import { wharfChambers } from "./wharf.ts";
 import { viaduct } from "./viaduct.ts";
 
 /** Where one room is over another, `above` or `below` says at which height the name changes. */
@@ -83,6 +84,7 @@ const MODELS: Record<string, (b: Building, height: Height, roman: Font, city: Ci
   "The Queens Hotel": queensHotel,
   "Channel 4": majestic,
   "Mill Hill Unitarian Chapel": millHill,
+  "Wharf Chambers Co-operative Club": wharfChambers,
 };
 
 type Maker = (city: City, height: Height, roman: Font) => Landmark;
