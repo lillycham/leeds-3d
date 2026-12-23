@@ -44,6 +44,11 @@ import { vaults } from "./vaults.ts";
 import { velocity } from "./velocity.ts";
 import { wharfChambers } from "./wharf.ts";
 import { viaduct } from "./viaduct.ts";
+import { grand } from "./grand.ts";
+import { varieties } from "./varieties.ts";
+import { belgrave } from "./belgrave.ts";
+import { arena } from "./arena.ts";
+import { stJohns } from "./stjohns.ts";
 
 /** Where one room is over another, `above` or `below` says at which height the name changes. */
 export type Room = { name: string; poly: Pt[]; above?: number; below?: number };
@@ -86,17 +91,19 @@ const MODELS: Record<string, (b: Building, height: Height, roman: Font, city: Ci
   "Channel 4": majestic,
   "Mill Hill Unitarian Chapel": millHill,
   "Wharf Chambers Co-operative Club": wharfChambers,
+  "Belgrave Music Hall and Canteen": belgrave,
 };
 
 type Maker = (city: City, height: Height, roman: Font) => Landmark;
 /** Models that are not one building on the map, by tile. */
 const MORE: Record<string, Maker[]> = {
-  c: [quarter, thornton, queens, central, (_, height) => trinity(height), viaduct],
+  c: [quarter, thornton, queens, central, (_, height) => trinity(height), varieties, viaduct],
   w: [gateway, citySquare, postOffice],
   ssw: [velocity],
   sw: [river, platforms, vaults, southEntrance],
   nw: [townHall, library, gallery, civicHall, square, museum, cathedral],
   e: [minster],
+  n: [grand, stJohns, arena],
   s: [river, calls, riverBridges(["Leeds Bridge", "Centenary Bridge"]), bridgeHouse],
   se: [porchGone, river, riverBridges(["Crown Point Bridge"]), armouries],
 };
