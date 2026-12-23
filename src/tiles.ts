@@ -1,5 +1,5 @@
 // Puts a tile together: its landmarks, its plain buildings and its piece of the ground.
-import { Box3, Group, type Object3D, type PerspectiveCamera } from "three";
+import { Box3, Group, type Material, type Mesh, type Object3D, type PerspectiveCamera } from "three";
 import type { Font } from "three/addons/loaders/FontLoader.js";
 import { bridges } from "./city/bridges.ts";
 import { arcades, buildings } from "./city/buildings.ts";
@@ -12,6 +12,8 @@ import type { City } from "./city/types.ts";
 import { FLOORED, type Landmark, landmarks } from "./landmarks/index.ts";
 import type { Levels } from "./move/levels.ts";
 import { type Cut, slice } from "./move/slice.ts";
+import { ink, paper } from "./paper.ts";
+import { thin } from "./thin.ts";
 
 /** The other tiles, nearest to the middle first. */
 export const AROUND = ["n", "s", "e", "w", "ne", "nw", "se", "sw"];
@@ -52,7 +54,9 @@ export function build(city: City, height: Height, levels: Levels, roman: Font): 
 /** The tile with its ground and names, ready for the scene, and the box that holds it. */
 export function lay(tile: Built, height: Height, italic: Font, anisotropy: number) {
   const { city } = tile, base = ground(city, height, anisotropy, tile.special.flatMap((l) => l.pits ?? []));
-  tile.solid.push(base);
-  const group = new Group().add(...tile.solid, names(city, italic, height, FLOORED, tile.special.flatMap((l) => l.rooms ?? []).map((r) => r.poly)), arcades(city, height), trees(city, height));
-  return { group, box: new Box3().setFromObject(group) };
+  const words = names(city, italic, height, FLOORED, tile.special.flatMap((l) => l.rooms ?? []).map((r) => r.poly)), text = words.children[0] as Mesh | undefined;
+  const less = thin([...tile.solid, words], [paper, ink, ...(text ? [text.material as Material] : [])]);
+  tile.solid.push(base, less.group);
+  const group = new Group().add(...tile.solid, arcades(city, height), trees(city, height));
+  return { group, box: new Box3().setFromObject(group), less };
 }

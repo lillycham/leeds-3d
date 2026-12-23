@@ -1,4 +1,4 @@
-import { type Box3, Color, DirectionalLight, HemisphereLight, Matrix4, type Object3D, PerspectiveCamera, Raycaster, Scene, Vector2, Vector3, WebGLRenderer } from "three";
+import { type Box3, Color, DirectionalLight, HemisphereLight, Matrix4, type Object3D, PerspectiveCamera, Raycaster, Scene, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget } from "three";
 import { MapControls } from "three/addons/controls/MapControls.js";
 import { Font, type FontData } from "three/addons/loaders/FontLoader.js";
 import { groundHeight, plinth } from "./city/ground.ts";
@@ -18,7 +18,8 @@ document.querySelector<HTMLElement>("#lidar")!.hidden = !city.buildings.some((b)
 const roman = new Font(letters.roman), italic = new Font(letters.italic);
 
 const renderer = new WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const SHARP = Math.min(devicePixelRatio, 2);
+renderer.setPixelRatio(SHARP);
 renderer.shadowMap.enabled = true;
 const scene = new Scene();
 scene.background = new Color(DESK);
@@ -28,16 +29,34 @@ const [bx, by] = [city.board[2] - city.board[0], city.board[3] - city.board[1]];
 const board: City["board"] = [city.board[0] - bx, city.board[1] - by, city.board[2] + bx, city.board[3] + by];
 scene.add(plinth(board, height));
 /** The tiles so far. The middle one is there from the start. */
-const tiles: Built[] = [], boxes: Box3[] = [], solid: Object3D[] = [];
+const tiles: Built[] = [], boxes: Box3[] = [], thinned: ReturnType<typeof lay>["less"][] = [], solid: Object3D[] = [];
 /** All the streets so far, for the label. */
 const all: City = { ...city, board, streets: [] };
-function add(tile: City) {
-  const made = build(tile, height, levels, roman), { group, box } = lay(made, height, italic, renderer.capabilities.getMaxAnisotropy());
-  tiles.push(made); boxes.push(box); solid.push(...made.solid); all.streets.push(...tile.streets);
-  scene.add(group);
-  return made;
+/** Sends all of a tile to the graphics card now. Otherwise each part goes when it first shows, and the walk stutters. */
+function upload(group: Object3D) {
+  const hidden: Object3D[] = [], culled: Object3D[] = [], others = scene.children.filter((o) => o !== group && o.visible && !("isLight" in o)), due = renderer.shadowMap.needsUpdate;
+  group.traverse((o) => { if (!o.visible) hidden.push(o); if (o.frustumCulled) culled.push(o); });
+  for (const o of hidden) o.visible = true;
+  for (const o of culled) o.frustumCulled = false;
+  for (const o of others) o.visible = false;
+  renderer.shadowMap.needsUpdate = false;
+  const tiny = new WebGLRenderTarget(1, 1);
+  renderer.setRenderTarget(tiny);
+  renderer.render(scene, new PerspectiveCamera());
+  renderer.setRenderTarget(null);
+  tiny.dispose();
+  renderer.shadowMap.needsUpdate = due;
+  for (const o of hidden) o.visible = false;
+  for (const o of culled) o.frustumCulled = true;
+  for (const o of others) o.visible = true;
 }
-const { special, lines } = add(city);
+function add(tile: City) {
+  const made = build(tile, height, levels, roman), { group, box, less } = lay(made, height, italic, renderer.capabilities.getMaxAnisotropy());
+  tiles.push(made); boxes.push(box); thinned.push(less); solid.push(...made.solid); all.streets.push(...tile.streets);
+  scene.add(group);
+  return { made, group };
+}
+const { made: { special, lines }, group: centre } = add(city);
 
 // Low sun from the west, so shadows fall across the streets. Up-facing card in the sun comes out at its own colour.
 scene.add(new HemisphereLight("#fffdf8", "#eee6d8", 1.95));
@@ -50,6 +69,7 @@ const SOFT = 2.5, CRISP = 0.75;
 sun.shadow.radius = SOFT;
 scene.add(sun, sun.target);
 renderer.shadowMap.autoUpdate = false; // nothing moves, so the shadows are drawn again only when the view does
+upload(centre);
 
 /** The part of the board that has shadows now: its middle, and how far it reaches. */
 const lit = { at: new Vector3(NaN), reach: 0 };
@@ -83,6 +103,17 @@ const start = import.meta.env.DEV ? new URLSearchParams(location.search).get("ti
 const skew = start ? new Date(`${new Date().toDateString()} ${start}`).getTime() - Date.now() || 0 : 0;
 const clock = () => Date.now() + skew;
 
+// A large window can be too much to draw at full sharpness while walking. Then the picture gets a little coarser, until the walker stands still.
+let coarse = 1, slow = 0, before = 0;
+function pace(now: number, busy: boolean) {
+  const took = now - before;
+  before = now;
+  if (busy && took < 200) slow = Math.max(0, slow + (took > 21 ? 1 : -0.25)); // long gaps are pauses, not slow frames
+  if (slow >= 20 && coarse > 0.6) { coarse -= 0.15; slow = 0; }
+  const ratio = busy ? SHARP * coarse : SHARP;
+  if (Math.abs(renderer.getPixelRatio() - ratio) > 0.01) renderer.setPixelRatio(ratio);
+}
+
 // Draws only when something changed.
 let asked = false;
 function ask() {
@@ -97,12 +128,13 @@ function ask() {
       if (Math.abs(n - camera.near) > camera.near * 0.05) near(n);
       shade(controls.target, controls.getDistance() * 0.75);
     }
-    else if (walker.step(now)) ask();
+    else { const busy = walker.step(now); pace(now, busy && walker.mode === "walking"); if (busy) ask(); }
     if (walker.mode !== "off") shade(camera.position, 150);
     if (walker.mode === "walking") place.textContent = rooms.find((r) => camera.position.y > (r.above ?? -Infinity) && camera.position.y < (r.below ?? Infinity) && inRing(camera.position.x, -camera.position.z, r.poly))?.name ?? walker.street;
     const time = new Date(clock());
     let moving = false;
     for (const t of tiles) moving = t.update(camera, time) || moving;
+    for (const t of thinned) t.update(camera, renderer.domElement.height);
     renderer.render(scene, camera);
     bells.hear(camera, time);
     if (moving) ask();
@@ -121,6 +153,7 @@ function down(x: number, y: number) {
   home.pos.copy(camera.position);
   home.target.copy(controls.target);
   if (!walker.drop([x, y], ask)) return;
+  coarse = 1; slow = 0;
   grab();
   bells.wake();
   controls.enabled = false;
@@ -198,7 +231,8 @@ ask();
 for (const next of rest) {
   const tile = await next;
   await new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
-  const made = add(tile);
+  const { made, group } = add(tile);
+  upload(group);
   walls.put(tile, made.special.flatMap((l) => l.solids), made.lines);
   rooms.push(...made.special.flatMap((l) => l.rooms ?? []));
   lit.reach = 0; // new roofs, new shadows
