@@ -55,6 +55,12 @@ const MODELS: Record<string, (b: Building, height: Height, roman: Font, city: Ci
   "Victoria Gate": victoriaGate,
 };
 
+type Maker = (city: City, height: Height, roman: Font) => Landmark;
+/** Models that are not one building on the map, by tile. */
+const MORE: Record<string, Maker[]> = {
+  c: [quarter, thornton, queens, central, (_, height) => trinity(height), viaduct],
+};
+
 /** Takes the buildings and arcade roofs we have a proper model for out of the city, and returns those models. */
 export function landmarks(city: City, height: Height, roman: Font): Landmark[] {
   const made: Landmark[] = [];
@@ -65,7 +71,8 @@ export function landmarks(city: City, height: Height, roman: Font): Landmark[] {
   });
   const back = city.buildings.filter((b) => BACK.includes(b.name ?? ""));
   city.buildings = city.buildings.filter((b) => !back.includes(b));
-  made.push(halls(back, city, height, roman), quarter(city, height, roman), thornton(city, height, roman), queens(city, height, roman), central(city, height, roman), trinity(height), viaduct(city, height, roman));
+  if (back.length) made.push(halls(back, city, height, roman));
+  for (const make of MORE[city.id] ?? []) made.push(make(city, height, roman));
   // A shop with its name on a landmark does not need another front.
   const named = new Set(made.flatMap((l) => l.signs ?? []).map((s) => s.shop));
   city.shops = city.shops.filter((s) => !named.has(s));

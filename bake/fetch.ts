@@ -1,10 +1,9 @@
 // Downloads the raw data once into data/raw. Anything already there is kept.
-// `node bake/fetch.ts osm` skips the lidar. `node bake/fetch.ts wide` gets the 3 by 3 board instead.
+// `node bake/fetch.ts osm` skips the lidar.
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { BBOX, GRID, WIDE } from "./area.ts";
+import { type BBOX, CELLS, GRID } from "./area.ts";
 
-const wide = process.argv[2] === "wide";
-const RAW = wide ? "data/raw/wide" : "data/raw";
+const RAW = "data/raw/wide";
 const UA = "osm-building-query/1.0";
 const EA = "https://environment.data.gov.uk/spatialdata";
 const GAP_MS = 4 * 60_000;
@@ -33,7 +32,7 @@ async function lidar(name: string, service: string) {
   const caps = (await get(`${wcs}&request=GetCapabilities`, 60_000)).toString();
   const id = caps.match(/CoverageId>([^<]*Elevation[^<]*)</)?.[1];
   if (!id) throw new Error("no elevation coverage listed");
-  const { x0, y0, x1, y1 } = wide ? WIDE.grid : GRID;
+  const { x0, y0, x1, y1 } = GRID;
   const tif = await get(
     `${wcs}&request=GetCoverage&coverageId=${id}&subset=E(${x0},${x1})&subset=N(${y0},${y1})&format=image/tiff`,
     180_000,
@@ -46,9 +45,8 @@ async function lidar(name: string, service: string) {
 }
 
 mkdirSync(RAW, { recursive: true });
-// The server limits the nodes in one reply, so the wide board comes in nine parts.
-if (wide) for (const [i, cell] of WIDE.cells.entries()) await osm(`osm-${i}`, cell);
-else await osm("osm", BBOX);
+// The server limits the nodes in one reply, so the map comes in nine parts.
+for (const [i, cell] of CELLS.entries()) await osm(`osm-${i}`, cell);
 if (process.argv[2] === "osm") process.exit(0);
 
 // The lidar server rate-limits hard. One request at a time, with a long gap after a refusal.

@@ -27,8 +27,8 @@ const NEAR = 0.35;
 /** What a walker can and cannot pass through, on every floor. */
 export class Walls {
   private segs = new Map<number, Seg[]>();
-  private solids: { poly: Poly; box: [number, number, number, number] }[] = [];
-  private board: City["board"];
+  private solids: { poly: Poly; box: [number, number, number, number]; /** Water stops only those who are down beside it, not on a bridge. */ water?: boolean }[] = [];
+  board: City["board"];
   private levels?: Levels;
   /** The height that the last walk() ended at. */
   z = 0;
@@ -36,6 +36,13 @@ export class Walls {
   constructor(city: City, extra: Poly[] = [], lines: Cut[] = [], levels?: Levels) {
     this.levels = levels;
     this.board = city.board;
+    this.put(city, extra, lines);
+  }
+
+  /** Puts in another tile. The board grows to hold it. */
+  put(city: City, extra: Poly[] = [], lines: Cut[] = []) {
+    const [a, b] = [this.board, city.board];
+    this.board = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])];
     const trunks = city.trees.map(([x, y]): Poly => [[[x - 0.2, y - 0.2], [x + 0.2, y - 0.2], [x + 0.2, y + 0.2], [x - 0.2, y + 0.2]]]);
     for (const poly of [...city.buildings.flatMap((b) => b.low ?? b.polys), ...trunks, ...extra]) {
       const xs = poly[0].map((p) => p[0]), ys = poly[0].map((p) => p[1]);
@@ -43,6 +50,7 @@ export class Walls {
       for (const r of poly) r.forEach((p, i) => this.add([...p, ...r[(i + 1) % r.length]]));
     }
     for (const [a, b, floor] of lines) this.add([...a, ...b, floor]);
+    for (const poly of city.water ?? []) this.solids.push({ poly, water: true, box: [Math.min(...poly[0].map((p) => p[0])), Math.min(...poly[0].map((p) => p[1])), Math.max(...poly[0].map((p) => p[0])), Math.max(...poly[0].map((p) => p[1]))] });
   }
 
   private add(s: Seg) {
@@ -68,8 +76,8 @@ export class Walls {
       const [px, py] = nearest(s, x, y);
       if (Math.hypot(x - px, y - py) < r) return false;
     }
-    return !this.solids.some(({ poly: [o, ...hs], box }) =>
-      x > box[0] && x < box[2] && y > box[1] && y < box[3] && inRing(x, y, o) && !hs.some((h) => inRing(x, y, h)));
+    return !this.solids.some(({ poly: [o, ...hs], box, water }) =>
+      x > box[0] && x < box[2] && y > box[1] && y < box[3] && inRing(x, y, o) && !hs.some((h) => inRing(x, y, h)) && !(water && z > (this.levels?.ground(x, y) ?? 0) + 1));
   }
 
   /** Walks from a spot by (dx, dy), sliding along anything in the way. */

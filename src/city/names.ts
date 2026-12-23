@@ -44,6 +44,7 @@ export function names(city: City, font: Font, height: Height, skip: string[] = [
     g.setAttribute("normal", new BufferAttribute(n, 3));
     out.push(g);
   }
+  if (!out.length) return new Group();
   const mesh = new Mesh(mergeGeometries(out), new MeshLambertMaterial({ color: INK, transparent: true, opacity: 0.78, depthWrite: false }));
   mesh.receiveShadow = true;
   return new Group().add(mesh);

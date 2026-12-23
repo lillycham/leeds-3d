@@ -1,4 +1,4 @@
-// OSM (and lidar, once we have it) in, public/city.json out.
+// OSM and lidar in; public/city.json (the middle tile) and public/tiles/*.json (the other eight) out.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { BBOX } from "./area.ts";
 import { area, inPoly, meet, minus, rect, ringArea, strokes, trim, union, widen, type Poly, type Pt, type Ring } from "./geom.ts";
@@ -10,7 +10,7 @@ import { ARCADES, STREET_WIDTH, YARD_WIDTH } from "./streets.ts";
 import { ATRIUM, TO_BRIGGATE } from "../src/landmarks/atrium.ts";
 import { strip } from "../src/landmarks/railway.ts";
 import { distance } from "../src/city/line.ts";
-import type { Building, Cap, City, Roof, Street, Trim, Windows } from "../src/city/types.ts";
+import type { Bridge, Building, Cap, City, Roof, Street, Trim, Windows } from "../src/city/types.ts";
 
 type Tags = Record<string, string>;
 type El =
@@ -18,7 +18,9 @@ type El =
   | { type: "way"; id: number; nodes: number[]; tags?: Tags }
   | { type: "relation"; id: number; members: { type: string; ref: number; role: string }[]; tags?: Tags };
 
-const els: El[] = JSON.parse(readFileSync("data/raw/osm.json", "utf8")).elements;
+// Nine downloads, which share the elements along their edges. The middle one goes first.
+const parts = [4, 0, 1, 2, 3, 5, 6, 7, 8].map((i): El[] => JSON.parse(readFileSync(`data/raw/wide/osm-${i}.json`, "utf8")).elements);
+const els: El[] = [...new Map(parts.flat().reverse().map((e) => [e.type + e.id, e])).values()].reverse();
 
 // Local frame: metres east and north of the middle of the board.
 const [ex, ny] = toGrid((BBOX.w + BBOX.e) / 2, (BBOX.s + BBOX.n) / 2).map(Math.round);
@@ -31,7 +33,19 @@ for (const e of els) {
   } else if (e.type === "way") ways.set(e.id, e);
 }
 const [w, s] = toGrid(BBOX.w, BBOX.s), [e, n] = toGrid(BBOX.e, BBOX.n);
-const board: City["board"] = [Math.ceil(w - ex) + 6, Math.ceil(s - ny) + 6, Math.floor(e - ex) - 6, Math.floor(n - ny) - 6];
+const middle: City["board"] = [Math.ceil(w - ex) + 6, Math.ceil(s - ny) + 6, Math.floor(e - ex) - 6, Math.floor(n - ny) - 6];
+const [across, up] = [middle[2] - middle[0], middle[3] - middle[1]];
+const board: City["board"] = [middle[0] - across, middle[1] - up, middle[2] + across, middle[3] + up];
+const TILES = ["sw", "s", "se", "w", "c", "e", "nw", "n", "ne"].map((id, i) => { const dx = ((i % 3) - 1) * across, dy = (Math.floor(i / 3) - 1) * up; return { id, board: [middle[0] + dx, middle[1] + dy, middle[2] + dx, middle[3] + dy] as City["board"] }; });
+const within = ([x, y]: Pt, [x0, y0, x1, y1]: City["board"]) => x >= x0 && x < x1 && y >= y0 && y < y1;
+const central = (ps: Poly[]) => within(centre(ps), middle);
+/** The middle of the largest piece, by area. */
+function centre(ps: Poly[]): Pt {
+  const r = ps.map((p) => p[0]).reduce((a, b) => (Math.abs(ringArea(b)) > Math.abs(ringArea(a)) ? b : a));
+  let x = 0, y = 0, t = 0;
+  r.forEach((p, i) => { const q = r[(i + 1) % r.length], c = p[0] * q[1] - q[0] * p[1]; x += (p[0] + q[0]) * c; y += (p[1] + q[1]) * c; t += 3 * c; });
+  return [x / t, y / t];
+}
 const boardPoly = [rect(...board)];
 const onBoard = ([x, y]: Pt) => x > board[0] && x < board[2] && y > board[1] && y < board[3];
 
@@ -105,15 +119,17 @@ function overlaps(a: Poly[], b: Poly[]) {
 
 // --- Streets and passages --------------------------------------------------
 
+let files: Map<string, Poly[]> | undefined;
 const streets: Street[] = [];
 const arcades: City["arcades"] = [];
 const yards: { line: Pt[]; w: number }[] = [];
-const indoors = kept.filter((k) => /Trinity Leeds$|Market|Hall$/.test(k.tags.name ?? "") || k.tags.shop === "mall");
+const indoors = kept.filter((k) => central(k.polys) && /Trinity Leeds$|Market|Hall$/.test(k.tags.name ?? "") || k.tags.shop === "mall");
 for (const el of els) {
   const t = el.tags;
   if (el.type !== "way" || !t?.highway || t.area === "yes") continue;
   const width = STREET_WIDTH[t.highway];
   if (!width) continue;
+  if (t.tunnel === "yes" && /^(motorway|trunk|primary)/.test(t.highway)) continue; // the ring road, far below
   const line = lineOf(el.nodes);
   if (line.length < 2 || !line.some(onBoard)) continue;
   const roofed = (t.covered && t.covered !== "no") || (t.tunnel && t.tunnel !== "no");
@@ -137,10 +153,19 @@ for (const el of els) {
   streets.push({ name, kind: t.highway, line, w: ARCADES[name] && roofed ? ARCADES[name].w : width, roofed: !!roofed });
 }
 
+/** Whether a point is inside a building. The outlines are filed by place, or this would take most of the bake. */
+function built(p: Pt) { return !!filed().get(`${Math.floor(p[0] / 50)},${Math.floor(p[1] / 50)}`)?.some((q) => inPoly(p, q)); }
+function filed() {
+  if (files) return files;
+  files = new Map();
+  for (const k of kept) for (const q of k.polys) { const [x0, y0, x1, y1] = bounds([q]); for (let x = Math.floor(x0 / 50); x <= x1 / 50; x++) for (let y = Math.floor(y0 / 50); y <= y1 / 50; y++) { const id = `${x},${y}`, l = files.get(id); if (l) l.push(q); else files.set(id, [q]); } }
+  return files;
+}
+
 /** The stretches of a line that are inside a building, if they are of a likely length. */
 function through(line: Pt[]) {
   const pts = line.slice(1).flatMap((b, i) => { const a = line[i], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.5)); return Array.from({ length: n }, (_, k): Pt => [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n]); });
-  const is = pts.map((p) => kept.some((k) => k.polys.some((q) => inPoly(p, q))));
+  const is = pts.map(built);
   const out: Pt[][] = [];
   for (let i = 0, j = 0; i < pts.length; i = Math.max(j, i + 1)) { j = i; while (is[j]) j++; if (j - i > 3 && j - i < 80) out.push(pts.slice(i, j)); }
   // Only the ends and the real bends: a string of points on one line upsets the clipping.
@@ -160,8 +185,8 @@ const tidy = (ps: Poly[]) =>
     return ringArea(q) > 0 === (i === 0) ? q : q.reverse(); // outer rings turn left, holes turn right
   }));
 
-const dsm = await raster("data/raw/dsm.tif"), dtm = await raster("data/raw/dtm.tif");
-const nudge = dsm && dtm ? align(kept.filter((k) => k.area > 150).flatMap((k) => k.polys), (x, y) => dsm(x + ex, y + ny)) : undefined;
+const dsm = await raster("data/raw/wide/dsm.tif"), dtm = await raster("data/raw/wide/dtm.tif");
+const nudge = dsm && dtm ? align(kept.filter((k) => k.area > 150 && central(k.polys)).flatMap((k) => k.polys), (x, y) => dsm(x + ex, y + ny)) : undefined;
 if (nudge) console.log(`lidar nudge ${nudge.dx.toFixed(2)}, ${nudge.dy.toFixed(2)} m, mean drop at walls ${nudge.score.toFixed(1)} m`);
 const surface = (x: number, y: number) => dsm!(x + ex + nudge!.dx, y + ny + nudge!.dy);
 const terrain = (x: number, y: number) => dtm!(x + ex + nudge!.dx, y + ny + nudge!.dy);
@@ -234,19 +259,19 @@ function tidyRoof(r: Roof): Roof {
 
 // Ground on a coarse grid. Without lidar the board is flat.
 const STEP = 4;
-let ground: City["ground"];
+let ground: City["ground"], low = Infinity;
 if (nudge) {
-  const nx = Math.ceil((board[2] - board[0]) / STEP) + 1, my = Math.ceil((board[3] - board[1]) / STEP) + 1;
+  const nx = Math.ceil((board[2] - board[0]) / STEP) + 1, y0 = middle[1] - Math.ceil(up / STEP) * STEP, my = Math.ceil((board[3] - y0) / STEP) + 1;
   const z: number[] = [];
-  for (let j = 0; j < my; j++) for (let i = 0; i < nx; i++) z.push(r2(terrain(board[0] + i * STEP, board[1] + j * STEP)));
-  const low = Math.min(...z.filter(Number.isFinite));
-  ground = { step: STEP, nx, ny: my, z: z.map((v) => (Number.isFinite(v) ? r2(v - low) : 0)) };
+  for (let j = 0; j < my; j++) for (let i = 0; i < nx; i++) z.push(r2(terrain(board[0] + i * STEP, y0 + j * STEP)));
+  // Zero is the lowest point of the middle tile. The river is below that.
+  for (let y = middle[1]; y < middle[3] + STEP; y += STEP) for (let x = middle[0]; x <= middle[2]; x += STEP) low = Math.min(low, r2(terrain(x, y)));
+  ground = { x0: board[0], y0, step: STEP, nx, ny: my, z: z.map((v) => (Number.isFinite(v) ? r2(v - low) : 0)) };
 }
 
 const sites = els.flatMap((el) => (el.type === "way" && el.tags?.landuse === "construction" ? meet(shape(el), boardPoly) : []));
 
 const isPath = (k: string) => /footway|path|steps|cycleway/.test(k);
-const kerbs = tidy(meet(strokes(streets.filter((x) => !x.roofed && !isPath(x.kind))), boardPoly)).flat();
 
 const trees: Pt[] = [], shops: City["shops"] = [];
 const halls = indoors.filter((k) => /Hall$/.test(k.tags.name ?? ""));
@@ -263,7 +288,8 @@ for (const el of els) {
   if (t.natural === "tree" && !area) trees.push(q);
   const kind = t.shop && t.shop !== "mall" ? t.shop : FRONTS.test(t.amenity ?? "") ? t.amenity : undefined;
   if (!kind || !t.name || !(t.level ?? "0").split(/[;,]/).some((l) => l === "g" || Number(l) === 0)) continue;
-  const name = t.name.replace(/\s+/g, " ").trim(), news = CHANGED.find((c) => c.name === name && (!c.street || c.street === t["addr:street"]));
+  // The font has no Chinese letters.
+  const name = t.name.replace(/\s*\(?[\u3000-\u9fff]+\)?/g, "").replace(/\s+/g, " ").trim(), news = CHANGED.find((c) => c.name === name && (!c.street || c.street === t["addr:street"]));
   if (news && !news.now) continue;
   shops.push({ name: news?.now ?? name, at: news?.at ?? q, kind, street: t["addr:street"] ?? news?.on, area: area && tidy([[area]])[0]?.[0], stall: halls.some((k) => k.polys.some((x) => inPoly(p, x))) || undefined });
 }
@@ -289,13 +315,56 @@ for (const [street, units] of Object.entries(listed)) {
   }
 }
 
-const city: City = {
-  board, ground, kerbs, buildings, trees, shops, sites: tidy(sites),
-  streets: streets.map((x) => ({ ...x, line: x.line.map(([a, b]) => [r2(a), r2(b)]) })),
-  arcades: arcades.map((x) => ({ ...x, line: x.line.map(([a, b]) => [r2(a), r2(b)]) })),
-};
-mkdirSync("public", { recursive: true });
-writeFileSync("public/city.json", JSON.stringify(city));
+// --- Water, parks and bridges ------------------------------------------------
+
+const water = els.flatMap((el) => (el.type !== "node" && el.tags?.natural === "water" && !el.tags.tunnel && !el.tags.covered ? meet(shape(el), boardPoly) : []));
+const GREEN = /^(park|garden|pitch|grass|cemetery|flowerbed|village_green|recreation_ground|religious)$/;
+const greens = minus(union(els.flatMap((el) => (el.type !== "node" && el.tags && !el.tags.building && (GREEN.test(el.tags.leisure ?? "") || GREEN.test(el.tags.landuse ?? "")) ? meet(shape(el), boardPoly) : []))), water);
+
+/** The last return of the lidar, which sees a bridge where the ground model sees what is under it. */
+const deck = (x: number, y: number) => { const v: number[] = []; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) v.push(surface(x + i, y + j)); return v.sort((a, b) => a - b)[4]; };
+const spans = els.filter((el): el is Extract<El, { type: "way" }> => el.type === "way" && !!el.tags?.highway && !!el.tags.bridge && el.tags.bridge !== "no" && !el.tags.covered && !el.tags.tunnel && !!STREET_WIDTH[el.tags.highway]);
+const landings = new Map<number, number>();
+for (const s of spans) for (const id of [s.nodes[0], s.nodes.at(-1)!]) landings.set(id, (landings.get(id) ?? 0) + 1);
+const bridges: Bridge[] = spans.flatMap((s): Bridge[] => {
+  const line = lineOf(s.nodes);
+  if (line.length < 2 || !line.every(onBoard)) return [];
+  // A point every few metres. Where the way ends on the ground, take the ground.
+  const pts = line.flatMap((b, i): Pt[] => { if (!i) return [b]; const a = line[i - 1], n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 4)); return Array.from({ length: n }, (_, k) => [a[0] + ((b[0] - a[0]) * (k + 1)) / n, a[1] + ((b[1] - a[1]) * (k + 1)) / n]); });
+  let z = pts.map((p) => deck(...p));
+  for (const [i, id] of [[0, s.nodes[0]], [pts.length - 1, s.nodes.at(-1)!]] as const) if (landings.get(id) === 1) z[i] = terrain(...pts[i]);
+  // Lamps, trees and buses stand on bridges, so take out single jumps.
+  for (let pass = 0; pass < 3; pass++) z = z.map((v, i) => (i && i < z.length - 1 ? [z[i - 1], v, z[i + 1]].sort((a, b) => a - b)[1] : v));
+  if (Math.max(...z.map((v, i) => v - terrain(...pts[i]))) < 1) return []; // on the ground after all
+  return [{ name: s.tags!.name ?? "", kind: s.tags!.highway, w: STREET_WIDTH[s.tags!.highway], line: pts.map((p, i) => [r2(p[0]), r2(p[1]), r2(z[i] - low)]) }];
+});
+
+// --- Tiles -------------------------------------------------------------------
+
+const short = (l: Pt[]) => l.map(([a, b]): Pt => [r2(a), r2(b)]);
+/** Whether a line comes within d of a tile. */
+const touches = (l: Pt[], [x0, y0, x1, y1]: City["board"], d: number) => l.some((b, i) => { const a = l[i - 1] ?? b; return Math.max(a[0], b[0]) > x0 - d && Math.min(a[0], b[0]) < x1 + d && Math.max(a[1], b[1]) > y0 - d && Math.min(a[1], b[1]) < y1 + d; });
+/** Buildings that go with a model in another tile than their own. */
+const PINNED: Record<string, string> = { "Trinity Leeds": "c" };
+mkdirSync("public/tiles", { recursive: true });
+for (const { id, board: b } of TILES) {
+  const own = buildings.filter((x) => (PINNED[x.name ?? ""] ?? TILES.find((t) => within(centre(x.polys), t.board))?.id) === id), cell = [rect(...b)], near = streets.filter((s) => touches(s.line, b, 25));
+  // A shop goes with the building that it is in.
+  const home = (p: Pt) => buildings.find((x) => x.polys.some((q) => inPoly(p, q)));
+  const tile: City = {
+    id, board: b, ground: id === "c" ? ground : undefined,
+    kerbs: tidy(meet(strokes(near.filter((x) => !x.roofed && !isPath(x.kind))), cell)).flat(),
+    buildings: own, trees: trees.filter((p) => within(p, b)),
+    shops: shops.filter((s) => { const h = home(s.at); return h ? own.includes(h) : within(s.at, b); }),
+    sites: tidy(meet(sites, cell)), water: tidy(meet(water, cell)), greens: tidy(meet(greens, cell)),
+    bridges: bridges.filter((x) => { const m = x.line[x.line.length >> 1]; return within([m[0], m[1]], b); }),
+    streets: near.map((x) => ({ ...x, line: short(x.line) })),
+    arcades: arcades.filter((a) => within(a.line[a.line.length >> 1], b)).map((x) => ({ ...x, line: short(x.line) })),
+  };
+  const text = JSON.stringify(tile);
+  writeFileSync(id === "c" ? "public/city.json" : `public/tiles/${id}.json`, text);
+  console.log(`${id}: ${own.length} buildings, ${tile.shops.length} shops, ${tile.bridges.length} bridges, ${(text.length / 1000).toFixed(0)} kB`);
+}
 const count = (s: string) => buildings.filter((b) => b.src === s).length;
 console.log(`board ${board[2] - board[0]} x ${board[3] - board[1]} m, centre ${ex},${ny}`);
 console.log(`${buildings.length} buildings (${dropped} nested units dropped): ${count("lidar")} from lidar, ${count("tag")} tagged, ${count("levels")} from floors, ${count("guess")} guessed`);

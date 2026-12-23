@@ -1,12 +1,12 @@
 // Turns a font into outlines for the characters the model needs: public/letters.json,
 // in the format three's FontLoader reads. Run in the dev shell, which sets LETTER_FONTS.
-import { readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import opentype from "opentype.js";
 import type { City } from "../src/city/types.ts";
 
 const dir = process.env.LETTER_FONTS;
 if (!dir) throw new Error("LETTER_FONTS is not set: run this in `nix develop`");
-const city: City = JSON.parse(readFileSync("public/city.json", "utf8"));
+const cities: City[] = ["city.json", ...readdirSync("public/tiles").sort().map((f) => `tiles/${f}`)].map((f) => JSON.parse(readFileSync(`public/${f}`, "utf8")));
 
 function subset(name: string, text: string[]) {
   const file = readFileSync(`${dir}/${name}.ttf`);
@@ -40,6 +40,6 @@ function outline(font: opentype.Font, c: string) {
 }
 
 writeFileSync("public/letters.json", JSON.stringify({
-  italic: subset("Charis-Italic", city.streets.map((s) => s.name)), // street names
-  roman: subset("Charis-Regular", ["CORN EXCHANGE", "LEEDS CITY MARKETS", "COUNTY ARCADE", "VICTORIA QUARTER", "1900", "THORNTON'S ARCADE", "T 1877 A", "John Lewis", "QUEEN'S ARCADE", "CENTRAL ARCADE", "KIRKGATE MARKET", "THE 1875 1976 1981 HALL", ...city.shops.map((s) => s.name)]), // carved words and shop names
+  italic: subset("Charis-Italic", cities.flatMap((c) => c.streets.map((s) => s.name))), // street names
+  roman: subset("Charis-Regular", ["CORN EXCHANGE", "LEEDS CITY MARKETS", "COUNTY ARCADE", "VICTORIA QUARTER", "1900", "THORNTON'S ARCADE", "T 1877 A", "John Lewis", "QUEEN'S ARCADE", "CENTRAL ARCADE", "KIRKGATE MARKET", "THE 1875 1976 1981 HALL", ...cities.flatMap((c) => c.shops.map((s) => s.name))]), // carved words and shop names
 }));

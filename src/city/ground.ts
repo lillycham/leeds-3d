@@ -1,15 +1,15 @@
 import { CanvasTexture, Color, Group, LineSegments, Mesh, MeshLambertMaterial, PlaneGeometry, SRGBColorSpace } from "three";
 import { CARD, DESK, ink, paper } from "../paper.ts";
 import { Sheet } from "./mesh.ts";
-import type { City, Pt } from "./types.ts";
+import type { City, Poly, Pt } from "./types.ts";
 
 export type Height = (x: number, y: number) => number;
-const THICK = 5;
+const THICK = 8;
 
 export function groundHeight(city: City): Height {
   const g = city.ground;
   if (!g) return () => 0;
-  const [x0, y0] = city.board;
+  const { x0, y0 } = g;
   return (x, y) => {
     const u = Math.max(0, Math.min(g.nx - 1.001, (x - x0) / g.step)), v = Math.max(0, Math.min(g.ny - 1.001, (y - y0) / g.step));
     const i = Math.floor(u), j = Math.floor(v), s = u - i, t = v - j;
@@ -18,7 +18,9 @@ export function groundHeight(city: City): Height {
   };
 }
 
-/** The base board: streets are drawn on it like a printed map. */
+type Board = City["board"];
+
+/** One tile of the board: streets are drawn on it like a printed map. */
 export function ground(city: City, height: Height, anisotropy: number, pits: Pt[][] = []): Group {
   const [x0, y0, x1, y1] = city.board, w = x1 - x0, d = y1 - y0;
   const map = new CanvasTexture(draw(city, pits));
@@ -32,28 +34,34 @@ export function ground(city: City, height: Height, anisotropy: number, pits: Pt[
   const board = new Mesh(top, new MeshLambertMaterial({ map, alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 }));
   board.receiveShadow = true;
 
+  const kerb = new Sheet(), edge = (a: Pt, b: Pt) => [[0, x0], [1, y0], [0, x1], [1, y1]].some(([k, v]) => Math.abs(a[k] - v) < 0.02 && Math.abs(b[k] - v) < 0.02);
+  for (const r of city.kerbs) r.forEach((a, i) => {
+    const b = r[(i + 1) % r.length], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2)); // short pieces follow the slope
+    if (edge(a, b)) return; // the street goes on in the next tile
+    const at = (t: number) => { const x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t; return [x, y, height(x, y) + 0.03]; };
+    for (let k = 0; k < n; k++) kerb.line(at(k / n), at((k + 1) / n));
+  });
+  return new Group().add(board, new LineSegments(kerb.edges(), ink));
+}
+
+/** The cut edge round all the tiles, and the desk that the model stands on. */
+export function plinth([x0, y0, x1, y1]: Board, height: Height): Group {
   const side = new Sheet(), rim: Pt[] = [];
-  const n = 60, edge = (a: Pt, b: Pt) => { for (let i = 0; i < n; i++) rim.push([a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n]); };
+  const n = 180, edge = (a: Pt, b: Pt) => { for (let i = 0; i < n; i++) rim.push([a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n]); };
   const E = 0.03; // clear of the buildings that the edge cuts through
   edge([x0 - E, y0 - E], [x1 + E, y0 - E]); edge([x1 + E, y0 - E], [x1 + E, y1 + E]); edge([x1 + E, y1 + E], [x0 - E, y1 + E]); edge([x0 - E, y1 + E], [x0 - E, y0 - E]);
   side.walls([rim], -THICK, ([x, y]) => height(x, y), new Color("#efe8d6"), 0.94);
   const sides = new Mesh(side.mesh(), paper);
   sides.castShadow = true;
 
-  const kerb = new Sheet();
-  for (const r of city.kerbs) r.forEach((a, i) => {
-    const b = r[(i + 1) % r.length], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2)); // short pieces follow the slope
-    const at = (t: number) => { const x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t; return [x, y, height(x, y) + 0.03]; };
-    for (let k = 0; k < n; k++) kerb.line(at(k / n), at((k + 1) / n));
-  });
-
-  const desk = new Mesh(new PlaneGeometry(6000, 6000).rotateX(-Math.PI / 2).translate(0, -THICK, 0), new MeshLambertMaterial({ color: DESK }));
+  const desk = new Mesh(new PlaneGeometry(16000, 16000).rotateX(-Math.PI / 2).translate(0, -THICK, 0), new MeshLambertMaterial({ color: DESK }));
   desk.receiveShadow = true;
-  return new Group().add(board, sides, desk, new LineSegments(kerb.edges(), ink));
+  return new Group().add(sides, desk);
 }
 
 function draw(city: City, pits: Pt[][]) {
-  const [x0, y0, x1, y1] = city.board, S = 4096;
+  // The middle has the most to see. Nine maps of its size would fill the memory of a small graphics card.
+  const [x0, y0, x1, y1] = city.board, S = city.id === "c" ? 4096 : 2048;
   const c = document.createElement("canvas");
   c.width = c.height = S;
   const g = c.getContext("2d")!;
@@ -63,6 +71,15 @@ function draw(city: City, pits: Pt[][]) {
   g.translate(-x0, y1);
   g.lineCap = g.lineJoin = "round";
   const path = (l: Pt[]) => { g.beginPath(); l.forEach(([x, y], i) => (i ? g.lineTo(x, -y) : g.moveTo(x, -y))); };
+
+  const area = (p: Poly, fill: string, edge: string) => {
+    g.beginPath();
+    for (const r of p) { r.forEach(([x, y], i) => (i ? g.lineTo(x, -y) : g.moveTo(x, -y))); g.closePath(); }
+    g.fillStyle = fill; g.fill("evenodd");
+    g.strokeStyle = edge; g.lineWidth = 0.4; g.stroke();
+  };
+  for (const p of city.greens) area(p, "#dfe0c0", "#c9cba4");
+  for (const p of city.water) area(p, "#bccbc8", "#8fa3a1");
 
   const order = [...city.streets].sort((a, b) => a.w - b.w);
   const foot = (k: string) => /footway|path|steps|cycleway/.test(k);

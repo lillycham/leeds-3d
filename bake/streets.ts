@@ -1,5 +1,6 @@
 /** Carriageway or path width in metres, by OSM highway type. OSM rarely has the real width. */
 export const STREET_WIDTH: Record<string, number> = {
+  motorway: 11, motorway_link: 6, trunk: 10, trunk_link: 6, primary: 10, primary_link: 7, secondary: 9,
   tertiary: 9, tertiary_link: 7, unclassified: 7, residential: 7, busway: 7, living_street: 6,
   pedestrian: 9, service: 4, footway: 2.4, path: 2, steps: 2.4, cycleway: 2.4,
 };

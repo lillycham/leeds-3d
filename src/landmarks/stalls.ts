@@ -116,7 +116,7 @@ function unit(m: Sheets, f: Frame & { w: number }, H: number, { row, shop, turn 
       const T = kind === "fish" ? 0.82 : 0.95;
       block(m.card, f, oblong(-h + 0.012, -1, h - 0.012, T), -0.6, 0, row.style === "kiosk" || !light ? paint : col.counter);
       outline(m.ink, f, oblong(-h, 0, h, T), 0.004);
-      laid(m, f, h, T, kind, goods, k);
+      laid(m, f, turn[0] || turn[1] ? Math.max(0.5, h - 0.6) : h, T, kind, goods, k); // at a corner two counters meet
     }
   }
   // Sign, moulding, and a post at each end.

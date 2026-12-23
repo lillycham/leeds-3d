@@ -11,15 +11,22 @@ const over = (x: number, y: number, [o, ...holes]: Poly) => inRing(x, y, o) && !
 
 /** All the heights at which someone can stand. */
 export class Levels {
-  private ground: Height;
+  ground: Height;
   private floors: (Floor & { box: [number, number, number, number] })[];
   private pits: Pt[][];
 
   /** `pits` are holes in the ground, where only floors count. */
   constructor(ground: Height, floors: Floor[] = [], pits: Pt[][] = []) {
     this.ground = ground;
-    this.pits = pits;
-    this.floors = floors.map((f) => { const xs = f.poly[0].map((p) => p[0]), ys = f.poly[0].map((p) => p[1]); return { ...f, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] }; });
+    this.pits = [];
+    this.floors = [];
+    this.put(floors, pits);
+  }
+
+  /** Puts in the floors of another tile. */
+  put(floors: Floor[], pits: Pt[][] = []) {
+    this.pits.push(...pits);
+    this.floors.push(...floors.map((f) => { const xs = f.poly[0].map((p) => p[0]), ys = f.poly[0].map((p) => p[1]); return { ...f, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] } as Floor & { box: [number, number, number, number] }; }));
   }
 
   /** The heights at one place: the one that you come to from the street first, if there is one, then those that stand apart from it. */

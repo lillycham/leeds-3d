@@ -1,25 +1,21 @@
-import { Box3, Color, DirectionalLight, HemisphereLight, type Object3D, PerspectiveCamera, Raycaster, Scene, Vector2, Vector3, WebGLRenderer } from "three";
+import { type Box3, Color, DirectionalLight, HemisphereLight, Matrix4, type Object3D, PerspectiveCamera, Raycaster, Scene, Vector2, Vector3, WebGLRenderer } from "three";
 import { MapControls } from "three/addons/controls/MapControls.js";
 import { Font, type FontData } from "three/addons/loaders/FontLoader.js";
-import { arcades, buildings } from "./city/buildings.ts";
-import { cover, fronts } from "./city/fronts.ts";
-import { ground, groundHeight } from "./city/ground.ts";
-import { names } from "./city/names.ts";
-import { Plots } from "./city/plots.ts";
-import { trees } from "./city/trees.ts";
+import { groundHeight, plinth } from "./city/ground.ts";
 import type { City } from "./city/types.ts";
-import { FLOORED, landmarks } from "./landmarks/index.ts";
-import { Walker } from "./move/walker.ts";
 import { Levels } from "./move/levels.ts";
-import { slice } from "./move/slice.ts";
+import { Walker } from "./move/walker.ts";
 import { inRing, Walls } from "./move/walls.ts";
 import { DESK } from "./paper.ts";
 import { Bells } from "./sound.ts";
+import { AROUND, build, type Built, lay } from "./tiles.ts";
 
 const canvas = document.querySelector<HTMLCanvasElement>("#view")!;
 const load = async (file: string) => (await fetch(import.meta.env.BASE_URL + file)).json();
+const rest = AROUND.map((id) => load(`tiles/${id}.json`) as Promise<City>); // all asked for now, built one by one later
 const [city, letters]: [City, Record<"italic" | "roman", FontData>] = await Promise.all([load("city.json"), load("letters.json")]);
 document.querySelector<HTMLElement>("#lidar")!.hidden = !city.buildings.some((b) => b.src === "lidar");
+const roman = new Font(letters.roman), italic = new Font(letters.italic);
 
 const renderer = new WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -27,39 +23,59 @@ renderer.shadowMap.enabled = true;
 const scene = new Scene();
 scene.background = new Color(DESK);
 
-const height = groundHeight(city);
-const special = landmarks(city, height, new Font(letters.roman)); // before the plain buildings: it takes some out
-const models = special.map((l) => l.group);
-const pits = special.flatMap((l) => l.pits ?? []), levels = new Levels(height, special.flatMap((l) => l.floors), pits);
-// One set of cuts through the landmarks serves twice: to stop the walker, and to keep plain windows from behind them.
-const ABOVE = [6, 10, 14], cuts = slice(models, levels, [0.5, 1, ...ABOVE, 1.65]);
-const street = fronts(new Plots(city, height, FLOORED), height, cover([1, ...ABOVE].map((up, i) => ({ up, lines: cuts[i + 1] }))), new Font(letters.roman));
-const solid: Object3D[] = [...models, street.group, ground(city, height, renderer.capabilities.getMaxAnisotropy(), pits), buildings(city, height)];
-scene.add(...solid, names(city, new Font(letters.italic), height, FLOORED), arcades(city, height), trees(city, height));
+const height = groundHeight(city), levels = new Levels(height);
+const [bx, by] = [city.board[2] - city.board[0], city.board[3] - city.board[1]];
+const board: City["board"] = [city.board[0] - bx, city.board[1] - by, city.board[2] + bx, city.board[3] + by];
+scene.add(plinth(board, height));
+/** The tiles so far. The middle one is there from the start. */
+const tiles: Built[] = [], boxes: Box3[] = [], solid: Object3D[] = [];
+/** All the streets so far, for the label. */
+const all: City = { ...city, board, streets: [] };
+function add(tile: City) {
+  const made = build(tile, height, levels, roman), { group, box } = lay(made, height, italic, renderer.capabilities.getMaxAnisotropy());
+  tiles.push(made); boxes.push(box); solid.push(...made.solid); all.streets.push(...tile.streets);
+  scene.add(group);
+  return made;
+}
+const { special, lines } = add(city);
 
 // Low sun from the west, so shadows fall across the streets. Up-facing card in the sun comes out at its own colour.
 scene.add(new HemisphereLight("#fffdf8", "#eee6d8", 1.95));
-const sun = new DirectionalLight("#fff8ea", 1.75);
-sun.position.set(-430, 400, 90);
+const sun = new DirectionalLight("#fff8ea", 1.75), SUN = new Vector3(-430, 400, 90).normalize();
 sun.castShadow = true;
 sun.shadow.mapSize.set(4096, 4096);
-Object.assign(sun.shadow.camera, { left: -420, right: 420, top: 420, bottom: -420, near: 10, far: 1300 });
 sun.shadow.normalBias = 0.35;
 // three softens shadow edges with per-pixel noise. From above that hides the steps in the edge; at eye level the noise shows.
 const SOFT = 2.5, CRISP = 0.75;
 sun.shadow.radius = SOFT;
-scene.add(sun);
-renderer.shadowMap.autoUpdate = false; // nothing moves, so one shadow render is enough
-renderer.shadowMap.needsUpdate = true;
+scene.add(sun, sun.target);
+renderer.shadowMap.autoUpdate = false; // nothing moves, so the shadows are drawn again only when the view does
 
-const roofs = new Box3().setFromObject(scene).max.y;
-const camera = new PerspectiveCamera(32, 1, 1, 4000);
+/** The part of the board that has shadows now: its middle, and how far it reaches. */
+const lit = { at: new Vector3(NaN), reach: 0 };
+/** One map for the whole board would be coarse up close, so the shadows cover what is in view and follow it. */
+function shade(at: Vector3, far: number) {
+  const reach = [150, 300, 600, 1250].find((r) => r >= far) ?? 1250;
+  if (reach === lit.reach && at.distanceTo(lit.at) < reach * 0.3) return;
+  lit.at.copy(at); lit.reach = reach;
+  // Move in whole steps of the map, or the edges would crawl.
+  const step = (2 * reach) / 4096, turn = new Matrix4().lookAt(SUN, new Vector3(), new Vector3(0, 1, 0)), p = at.clone().applyMatrix4(turn.clone().invert());
+  p.set(Math.round(p.x / step) * step, Math.round(p.y / step) * step, p.z).applyMatrix4(turn);
+  sun.target.position.copy(p);
+  sun.position.copy(p).addScaledVector(SUN, 1600);
+  Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 10, far: 3400 });
+  sun.shadow.camera.updateProjectionMatrix();
+  sun.shadow.normalBias = 0.35 * Math.max(0.5, reach / 420);
+  renderer.shadowMap.needsUpdate = true;
+}
+
+const camera = new PerspectiveCamera(32, 1, 1, 9000);
 const controls = new MapControls(camera, canvas);
 controls.target.set(0, 0, 10);
 controls.enableDamping = true;
 controls.maxPolarAngle = 1.45;
 controls.minDistance = 40;
-controls.maxDistance = 2400;
+controls.maxDistance = 4500;
 
 const bells = new Bells(special.flatMap((l) => l.chime ?? []));
 // While developing, ?time=14:59:30 starts the clocks at that time.
@@ -76,16 +92,17 @@ function ask() {
     asked = false;
     if (walker.mode === "off") {
       controls.update(); // fires "change", and so asks again, while damping settles
-      // Nothing is nearer than the tallest roof below, so move the near plane out. Depth precision depends on it.
-      const n = Math.max(1, (camera.position.y - roofs) * 0.9);
+      // Nothing is nearer than the closest tile, so move the near plane out. Depth precision depends on it.
+      const n = Math.max(1, Math.min(camera.position.y + 8, ...boxes.map((b) => b.distanceToPoint(camera.position))) * 0.9);
       if (Math.abs(n - camera.near) > camera.near * 0.05) near(n);
+      shade(controls.target, controls.getDistance() * 0.75);
     }
     else if (walker.step(now)) ask();
+    if (walker.mode !== "off") shade(camera.position, 150);
     if (walker.mode === "walking") place.textContent = rooms.find((r) => inRing(camera.position.x, -camera.position.z, r.poly))?.name ?? walker.street;
     const time = new Date(clock());
     let moving = false;
-    street.update(camera, time);
-    for (const l of special) moving = l.update(camera, time) || moving;
+    for (const t of tiles) moving = t.update(camera, time) || moving;
     renderer.render(scene, camera);
     bells.hear(camera, time);
     if (moving) ask();
@@ -95,7 +112,8 @@ controls.addEventListener("change", ask);
 
 const go = document.querySelector<HTMLButtonElement>("#go")!;
 const place = document.querySelector<HTMLElement>("#place")!;
-const walker = new Walker(camera, canvas, city, new Walls(city, special.flatMap((l) => l.solids), [cuts[0], cuts[1], cuts[5], ...special.map((l) => l.rails ?? [])].flat(), levels), levels.at, ask);
+const walls = new Walls(city, special.flatMap((l) => l.solids), lines, levels);
+const walker = new Walker(camera, canvas, all, walls, levels.at, ask);
 const rooms = special.flatMap((l) => l.rooms ?? []);
 const home = { pos: new Vector3(), target: new Vector3() };
 
@@ -155,7 +173,7 @@ canvas.addEventListener("pointerup", (e) => {
   const ray = new Raycaster();
   ray.setFromCamera(new Vector2((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2), camera);
   const p = ray.intersectObjects(solid).find((h) => "isMesh" in h.object)?.point;
-  const [x0, y0, x1, y1] = city.board;
+  const [x0, y0, x1, y1] = walls.board;
   if (p && p.x > x0 && p.x < x1 && -p.z > y0 && -p.z < y1) down(p.x, -p.z);
 });
 
@@ -173,6 +191,17 @@ addEventListener("resize", fit);
 })();
 fit();
 // Start far enough back to see the whole board, whatever the window shape.
-camera.position.set(-0.32, 0.66, 0.68).normalize().multiplyScalar(980 / Math.min(1, camera.aspect * 0.8)).add(controls.target);
+camera.position.set(-0.32, 0.66, 0.68).normalize().multiplyScalar(2700 / Math.min(1, camera.aspect * 0.8)).add(controls.target);
 ask();
-if (import.meta.env.DEV) Object.assign(window, { view: { renderer, scene, camera, controls, ask, walker, down } });
+
+// The other tiles, one at a time, with a frame between them so that the page stays awake.
+for (const next of rest) {
+  const tile = await next;
+  await new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
+  const made = add(tile);
+  walls.put(tile, made.special.flatMap((l) => l.solids), made.lines);
+  rooms.push(...made.special.flatMap((l) => l.rooms ?? []));
+  lit.reach = 0; // new roofs, new shadows
+  ask();
+}
+if (import.meta.env.DEV) Object.assign(window, { view: { renderer, scene, camera, controls, ask, walker, down, tiles, sun } });

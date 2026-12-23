@@ -20,6 +20,8 @@ const col = {
 /** Fascia and joinery colours. A name always gets the same one, so a chain matches from street to street. */
 const PAINT = ["#5e7468", "#4f6272", "#7a4e4a", "#b08a4c", "#54504a", "#8a7a5e", "#e9dfc8", "#6f8792", "#9b6a55", "#7d8a66", "#5a5566", "#c2a27e"].map((c) => new Color(c));
 const AWNING = /^(cafe|coffee|greengrocer|butcher|florist|deli|bakery|tea|seafood|ice_cream)$/, PUB = /^(pub|bar)$/;
+/** Ends stop this far short of a corner, or they would share a plane with the next wall. */
+const IN = 0.02;
 const SHOP = 3.9; // m from the pavement to the top of a shopfront
 
 const hash = (s: string) => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.codePointAt(0)!, 16777619); return (h >>> 0) / 2 ** 32; };
@@ -96,7 +98,7 @@ function house(h: House, keep: Keep[], plots: Plots, height: Height, covered: Co
     for (let k = 1; k < marks.length; k++) {
     const [s, t] = [marks[k - 1], marks[k]], c = (s + t) / 2;
     if (t - s < 1e-3) continue;
-    const e = h.path.wall(s, t, 0), [a, b] = [-e.w / 2, e.w / 2].map((x) => at(e, x, 0, 0.012).slice(0, 2)), [p, q] = [s, t].map((x) => plots.top(h.b, h.path.at(x)) - 0.03);
+    const e = h.path.wall(s, t, 0), [a, b] = [-e.w / 2, e.w / 2].map((x) => at(e, x, 0, 0.017).slice(0, 2)), [p, q] = [s, t].map((x) => plots.top(h.b, h.path.at(x)) - 0.03);
     const under = Math.max(...[s, c, t].map((x) => plots.from(h.b, h.path.at(x, -0.4)))), z = under > -Infinity ? under : foot(c) - 1;
     if (Math.min(p, q) < z) continue;
     m.card.tri([...a, z], [...b, z], [...b, q], L.wall); m.card.tri([...a, z], [...b, q], [...a, p], L.wall);
@@ -180,7 +182,7 @@ function cornice(h: House, plots: Plots, covered: Cover, foot: (s: number) => nu
   for (let i = 0; i < parts; i++) {
     const s0 = h.s0 + i * w, out = h.path.at(s0 + w / 2, 0.7);
     if (plots.over(out) > z || covered(out, z - foot(s0 + w / 2)) || Math.min(...[0, 0.5, 1].map((e) => plots.top(h.b, h.path.at(s0 + e * w)))) < z + 0.2) continue;
-    run(m.card, h.path.wall(s0, s0 + w, z, bulge(h, s0, s0 + w)), -w / 2, w / 2, [[0, 0], [0.12, 0.1], [0.3, 0.28], [0.3, 0.42], [0, 0.46]], L.trim, m.ink, i === 0 || i === parts - 1);
+    run(m.card, h.path.wall(s0, s0 + w, z, bulge(h, s0, s0 + w)), -w / 2 + (i ? 0 : IN), w / 2 - (i < parts - 1 ? 0 : IN), [[0, 0], [0.12, 0.1], [0.3, 0.28], [0.3, 0.42], [0, 0.46]], L.trim, m.ink, i === 0 || i === parts - 1);
   }
 }
 
@@ -193,7 +195,7 @@ function ground(h: House, u: Unit, plots: Plots, covered: Cover, foot: (s: numbe
   const d = bulge(h, u.s0, u.s1), f: Frame = { ...h.path.wall(u.s0, u.s1, z) }, half = Math.hypot(...([0, 1].map((k) => h.path.at(u.s1)[k] - h.path.at(u.s0)[k]) as Pt)) / 2;
   f.o = [f.o[0] + f.n[0] * d, f.o[1] + f.n[1] * d];
   // Round a corner the front stands clear of the wall, so it needs sides.
-  if (d > 0.08) block(m.card, f, oblong(-half, -1.2, half, H), -d - 0.3, 0.012, L.wall ?? L.trim);
+  if (d > 0.08) block(m.card, f, oblong(-half + IN, -1.2, half - IN, H), -d - 0.3, 0.012, L.wall ?? L.trim);
   if (h.b.use === "parking" && !u.shop) { grille(f, half, H); return true; }
   // Not every ground floor is a shop, least of all on a side street.
   const main = /^(pedestrian|primary|secondary|tertiary|unclassified|residential)$/.test(h.street!.kind), dice = chance(h.seed * 77, u.s0);

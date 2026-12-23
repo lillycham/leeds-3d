@@ -55,10 +55,15 @@ export type Building = {
 /** A ground-floor business. The larger ones have an outline of their own on the map. */
 export type Shop = { name: string; at: Pt; kind: string; street?: string; area?: Pt[]; /** A stall in a market hall, with no front on a street. */ stall?: boolean };
 export type Street = { name: string; kind: string; line: Pt[]; w: number; roofed: boolean };
+/** A road or path in the air. Each point has a height, on the same scale as the ground. */
+export type Bridge = { name: string; kind: string; line: [x: number, y: number, z: number][]; w: number };
+/** One tile of the model. The middle one also has the ground of all nine. */
 export type City = {
+  /** Its place: "c" in the middle, then "n", "ne" and so on. */
+  id: string;
   board: [number, number, number, number];
   /** Heights in metres above the lowest point, row by row from the south-west. Absent until baked from lidar. */
-  ground?: { step: number; nx: number; ny: number; z: number[] };
+  ground?: { x0: number; y0: number; step: number; nx: number; ny: number; z: number[] };
   /** Closed outlines of the carriageways. */
   kerbs: Pt[][];
   buildings: Building[];
@@ -67,5 +72,9 @@ export type City = {
   trees: Pt[];
   /** Building sites. */
   sites: Poly[];
+  water: Poly[];
+  /** Parks, lawns and churchyards. */
+  greens: Poly[];
+  bridges: Bridge[];
   shops: Shop[];
 };

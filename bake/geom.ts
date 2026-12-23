@@ -10,6 +10,25 @@ const out = (m: pc.MultiPolygon): Poly[] => m.map((p) => p.map((r) => open(r as 
 const into = (ps: Poly[]): pc.MultiPolygon => ps.map((p) => p.map(close));
 
 export const union = (ps: Poly[]) => (ps.length ? out(pc.union(into(ps))) : []);
+
+/** The union of many shapes, a few at a time. Points are rounded between rounds: points that almost meet make the clipper fail. */
+export function gather(ps: Poly[], grid = 0.01): Poly[] {
+  const snap = (p: Poly): Poly => p.map((r) => r.map(([x, y]): Pt => [Math.round(x / grid) * grid, Math.round(y / grid) * grid]).filter((q, i, l) => { const o = l[(i + 1) % l.length]; return q[0] !== o[0] || q[1] !== o[1]; })).filter((r) => r.length > 2);
+  let sets = ps.map((p) => [snap(p)].filter((q) => q.length));
+  while (sets.length > 1) {
+    const next: Poly[][] = [];
+    for (let i = 0; i < sets.length; i += 6) next.push(join(sets.slice(i, i + 6).flat()).map(snap).filter((q) => q.length));
+    sets = next;
+  }
+  return sets[0] ?? [];
+
+  function join(all: Poly[]): Poly[] {
+    try { return union(all); } catch (e) {
+      if (grid > 0.05) throw e;
+      return gather(all, grid * 1.7); // a coarser grid moves the points that it failed on
+    }
+  }
+}
 export const minus = (a: Poly[], b: Poly[]) => (a.length && b.length ? out(pc.difference(into(a), into(b))) : a);
 export const meet = (a: Poly[], b: Poly[]) => (a.length && b.length ? out(pc.intersection(into(a), into(b))) : []);
 
@@ -61,7 +80,7 @@ export function strokes(lines: { line: Pt[]; w: number }[]): Poly[] {
       const nx = (-(p[1] - ay) / l) * (w / 2), ny = ((p[0] - ax) / l) * (w / 2);
       parts.push([[[ax - nx, ay - ny], [p[0] - nx, p[1] - ny], [p[0] + nx, p[1] + ny], [ax + nx, ay + ny]].map(([x, y]): Pt => [snap(x), snap(y)])]);
     });
-  return union(parts);
+  return gather(parts);
 }
 
 /** The longest stretch of the line where `keep` holds, tested every half metre. Corners survive. */
