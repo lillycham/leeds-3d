@@ -6,6 +6,7 @@ import { central } from "./central.ts";
 import type { Floor } from "../move/levels.ts";
 import type { Cut } from "../move/slice.ts";
 import type { Way } from "./hall1904.ts";
+import type { Chime } from "../sound.ts";
 import type { Slot } from "./stalls.ts";
 import type { Sign } from "./signs.ts";
 import { church } from "./church.ts";
@@ -36,6 +37,8 @@ export type Landmark = {
   pits?: Pt[][];
   /** Railings and the like, which are too thin to be found by cutting the model. */
   rails?: Cut[];
+  /** Bells that ring by the clock. */
+  chime?: Chime;
   /** Called before each frame. True asks for another frame, because something is moving. */
   update(camera: PerspectiveCamera, now: Date): boolean | void;
 };

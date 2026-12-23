@@ -14,6 +14,7 @@ import { Levels } from "./move/levels.ts";
 import { slice } from "./move/slice.ts";
 import { inRing, Walls } from "./move/walls.ts";
 import { DESK } from "./paper.ts";
+import { Bells } from "./sound.ts";
 
 const canvas = document.querySelector<HTMLCanvasElement>("#view")!;
 const load = async (file: string) => (await fetch(import.meta.env.BASE_URL + file)).json();
@@ -60,6 +61,12 @@ controls.maxPolarAngle = 1.45;
 controls.minDistance = 40;
 controls.maxDistance = 2400;
 
+const bells = new Bells(special.flatMap((l) => l.chime ?? []));
+// While developing, ?time=14:59:30 starts the clocks at that time.
+const start = import.meta.env.DEV ? new URLSearchParams(location.search).get("time") : null;
+const skew = start ? new Date(`${new Date().toDateString()} ${start}`).getTime() - Date.now() || 0 : 0;
+const clock = () => Date.now() + skew;
+
 // Draws only when something changed.
 let asked = false;
 function ask() {
@@ -75,11 +82,12 @@ function ask() {
     }
     else if (walker.step(now)) ask();
     if (walker.mode === "walking") place.textContent = rooms.find((r) => inRing(camera.position.x, -camera.position.z, r.poly))?.name ?? walker.street;
-    const time = new Date();
+    const time = new Date(clock());
     let moving = false;
     street.update(camera, time);
     for (const l of special) moving = l.update(camera, time) || moving;
     renderer.render(scene, camera);
+    bells.hear(camera, time);
     if (moving) ask();
   });
 }
@@ -96,6 +104,7 @@ function down(x: number, y: number) {
   home.target.copy(controls.target);
   if (!walker.drop([x, y], ask)) return;
   grab();
+  bells.wake();
   controls.enabled = false;
   near(0.2);
   sun.shadow.radius = CRISP;
@@ -160,7 +169,7 @@ addEventListener("resize", fit);
 // The clocks keep time: draw again as each minute starts.
 (function tick() {
   ask();
-  setTimeout(tick, 60_020 - (Date.now() % 60_000));
+  setTimeout(tick, 60_020 - (clock() % 60_000));
 })();
 fit();
 // Start far enough back to see the whole board, whatever the window shape.

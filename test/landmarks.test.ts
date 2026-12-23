@@ -5,7 +5,7 @@ import { Font } from "three/addons/loaders/FontLoader.js";
 import { groundHeight } from "../src/city/ground.ts";
 import type { City, Pt } from "../src/city/types.ts";
 import { landmarks } from "../src/landmarks/index.ts";
-import { strike } from "../src/landmarks/thornton.ts";
+import { strike, strokes } from "../src/landmarks/thornton.ts";
 import { slice } from "../src/move/slice.ts";
 import { inRing, Walls } from "../src/move/walls.ts";
 import { model } from "./model.ts";
@@ -101,20 +101,16 @@ test("the landmark arcades can be walked from end to end, columns and all", () =
   assert.deepEqual(city.arcades.map((a) => a.name).filter((n) => /County|Cross|Victoria|Thornton|Queens|Central/.test(n)), []);
 });
 
-test("the Ivanhoe clock strikes the quarters, then counts the hour", () => {
-  const count = (h: number, m: number) => {
-    const seen = { quarter: 0, hour: 0 };
-    let down = true;
-    for (let t = 0; t < 60; t += 0.05) {
-      const s = strike(new Date(2026, 0, 1, h, m, 0, t * 1000));
-      if (s.swing > 0.9 && down) { seen[s.quarter ? "quarter" : "hour"]++; down = false; }
-      if (s.swing < 0.1) down = true;
-    }
-    return [seen.quarter, seen.hour];
-  };
-  assert.deepEqual(count(10, 7), [0, 0]);
-  assert.deepEqual(count(10, 15), [1, 0]);
-  assert.deepEqual(count(10, 45), [3, 0]);
-  assert.deepEqual(count(15, 0), [4, 3]);
-  assert.deepEqual(count(0, 0), [4, 12]);
+test("the Ivanhoe clock plays the Westminster quarters, then counts the hour", () => {
+  const at = (h: number, m: number, t = 0) => new Date(2026, 0, 1, h, m, 0, t * 1000);
+  const played = (h: number, m: number) => strokes(at(h, m)).map((s) => s.bell).join("");
+  assert.equal(played(10, 7), "");
+  assert.equal(played(10, 15), "0123");
+  assert.equal(played(10, 30), "20132102");
+  assert.equal(played(10, 45), "021331020123");
+  assert.equal(played(15, 0), "2013210202133102" + "444");
+  assert.equal(played(0, 0).slice(16), "4".repeat(12));
+  assert.ok(strokes(at(12, 0)).at(-1)!.at < 57); // done before the minute is
+  for (const s of strokes(at(15, 0))) { const now = strike(at(15, 0, s.at)); assert.ok(now.striking && now.who === s.who && now.swing > 0.99); }
+  assert.equal(strike(at(15, 0, 50)).striking, false);
 });

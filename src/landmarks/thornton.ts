@@ -1,7 +1,8 @@
 // Thornton's Arcade, by George Smith, 1877-78: the oldest arcade in Leeds.
 // The line, the slope and the heights come from the map and the lidar. The trusses step down the hill, as they really do.
 // The clock figures (Robin Hood, Friar Tuck, Richard and Gurth, from "Ivanhoe") strike at the real quarters and hours.
-// Guessed: the number of bays, and which figures strike the quarters.
+// Robin and Gurth have the quarters, Tuck and Richard the hours. Five bells, the largest 3 cwt in E, play the Westminster chime.
+// Guessed: the number of bays, how Robin and Gurth share the notes, and the speed of the chime.
 import { Color, Group, LineSegments, Mesh, type PerspectiveCamera, Vector3 } from "three";
 import type { Font } from "three/addons/loaders/FontLoader.js";
 import type { Height } from "../city/ground.ts";
@@ -54,6 +55,7 @@ export function thornton(city: City, height: Height, roman: Font): Landmark {
   const spots = [0, 0.33, 0.66, 1].map((t) => { const p = x.p(t * x.length, 0); return new Vector3(p[0], height(...p) + 6, -p[1]); });
   return {
     group, solids, floors: [], signs: signs.all,
+    chime: { from: spots[0].clone().setY(spots[0].y + 2.5), blows: (now) => strokes(now).map(({ at, bell }) => ({ at, hz: BELLS[bell] })) },
     update(camera: PerspectiveCamera, now: Date) {
       const reach = 50 / Math.tan((camera.fov * Math.PI) / 360);
       detail.visible = spots.some((p) => camera.position.distanceTo(p) < reach);
@@ -259,14 +261,14 @@ function tableau(f: Frame, zc: number) {
   group.add(hands.group);
   bell(f, 0, 8.6, 0.42);
   for (const s of [-1.02, 1.12]) bell(f, s, 8.95, 0.2);
-  const arms: { pivot: Group; hour: boolean; way: number }[] = [];
-  const cast = [ // from left to right: place, clothes, height, which way the bell is, strikes the hour?
-    { s: -1.5, c: col.robin, h: 1.5, way: 1, hour: false, hair: col.tuck, belly: 1 },
-    { s: -0.72, c: col.tuck, h: 1.2, way: 1, hour: true, hair: col.tuck, belly: 1.35 },
-    { s: 0.72, c: col.richard, h: 1.35, way: -1, hour: true, hair: col.tuck, belly: 1.05 },
-    { s: 1.52, c: col.gurth, h: 1.5, way: -1, hour: false, hair: col.bell, belly: 1.1 },
+  const arms: { pivot: Group; who: number; way: number }[] = [];
+  const cast = [ // from left to right: place, clothes, height, which way the bell is, which strokes are theirs
+    { s: -1.5, c: col.robin, h: 1.5, way: 1, who: ROBIN, hair: col.tuck, belly: 1 },
+    { s: -0.72, c: col.tuck, h: 1.2, way: 1, who: HOURS, hair: col.tuck, belly: 1.35 },
+    { s: 0.72, c: col.richard, h: 1.35, way: -1, who: HOURS, hair: col.tuck, belly: 1.05 },
+    { s: 1.52, c: col.gurth, h: 1.5, way: -1, who: GURTH, hair: col.bell, belly: 1.1 },
   ];
-  for (const { s, c, h, way, hour, hair, belly } of cast) {
+  for (const { s, c, h, way, who, hair, belly } of cast) {
     const p = at(f, s, 0, -0.45).slice(0, 2) as Pt, z = f.z + 7.05, k = h / 1.5;
     for (const e of [-0.08, 0.08]) drum(m.card, at(f, s + e, 0, -0.45).slice(0, 2) as Pt, z, z + 0.55 * k, 0.055, 0.075, c === col.tuck ? c : col.skin, 6);
     turned(m.card, p, z + 0.45 * k, [[0.22 * belly, 0], [0.15 * belly, 0.32 * k], [0.2 * belly, 0.62 * k], [0.07, 0.72 * k]], c, 8, m.ink, [0]);
@@ -283,7 +285,7 @@ function tableau(f: Frame, zc: number) {
     const holder = place(f, s + way * 0.14, 7.05 + 1.02 * k, -0.36);
     holder.add(pivot);
     group.add(holder);
-    arms.push({ pivot, hour, way });
+    arms.push({ pivot, who, way });
   }
   // Robin's bow, Richard's shield.
   outline(m.ink, f, Array.from({ length: 11 }, (_, k): P2 => { const t = (k / 10 - 0.5) * 2.4; return [-1.72 - 0.16 * Math.cos(t), 8.0 + 0.62 * Math.sin(t)]; }), -0.3, false);
@@ -295,27 +297,38 @@ function tableau(f: Frame, zc: number) {
     /** Sets the hands, and the arms if it is time to strike. True while they are moving. */
     set(now: Date): boolean {
       hands.set(now);
-      const { quarter, stroke, swing } = strike(now);
-      for (const { pivot, hour, way } of arms) {
-        const mine = stroke && hour !== quarter;
-        pivot.rotation.z = -way * (0.35 + (mine ? 0.6 * swing : 0));
-      }
-      return stroke;
+      const { striking, who, swing } = strike(now);
+      for (const arm of arms) arm.pivot.rotation.z = -arm.way * (0.35 + (arm.who === who ? 0.6 * swing : 0));
+      return striking;
     },
   };
 }
 
-const BEAT = 1.6; // seconds a stroke
-/**
- * What the clock is doing now. Robin and Gurth give one stroke for each quarter, then on the hour Tuck and Richard count it.
- * swing runs 0 to 1 and back on each stroke.
- */
-export function strike(now: Date): { stroke: boolean; quarter: boolean; swing: number } {
-  const minute = now.getMinutes(), t = now.getSeconds() + now.getMilliseconds() / 1000, idle = { stroke: false, quarter: false, swing: 0 };
-  if (minute % 15 !== 0) return idle;
-  const quarters = minute === 0 ? 4 : minute / 15, hours = minute === 0 ? now.getHours() % 12 || 12 : 0, n = Math.floor(t / BEAT);
-  if (n >= quarters + hours) return idle;
-  return { stroke: true, quarter: n < quarters, swing: Math.sin(((t % BEAT) / BEAT) * Math.PI) ** 2 };
+const ROBIN = 0, GURTH = 1, HOURS = 2;
+/** G sharp, F sharp, E and B for the quarters, and the E below for the hour, in Hz. */
+const BELLS = [1661.2, 1480, 1318.5, 987.8, 659.3];
+/** The five changes of the Westminster chime, and which of them each quarter plays. */
+const CHANGES = [[0, 1, 2, 3], [2, 0, 1, 3], [2, 1, 0, 2], [0, 2, 1, 3], [3, 1, 0, 2]];
+const QUARTERS: Record<number, number[]> = { 15: [0], 30: [1, 2], 45: [3, 4, 0], 0: [1, 2, 3, 4] };
+const NOTE = 0.8, REST = 0.8, TOLL = 2.4; // seconds
+
+/** Every stroke in this minute: the second when the hammer lands, the bell, and whose arm it is. */
+export function strokes(now: Date) {
+  const minute = now.getMinutes(), out: { at: number; bell: number; who: number }[] = [];
+  let t = 0.5;
+  for (const change of QUARTERS[minute] ?? []) {
+    CHANGES[change].forEach((bell, k) => out.push({ at: t + k * NOTE, bell, who: k % 2 ? GURTH : ROBIN }));
+    t += 4 * NOTE + REST;
+  }
+  if (minute === 0) for (let k = 0, n = now.getHours() % 12 || 12; k < n; k++) out.push({ at: t + 0.6 + k * TOLL, bell: 4, who: HOURS });
+  return out;
+}
+
+/** What the figures do now. swing rises to 1 as the hammer lands, then falls back. */
+export function strike(now: Date): { striking: boolean; who?: number; swing: number } {
+  const all = strokes(now), t = now.getSeconds() + now.getMilliseconds() / 1000, end = (all.at(-1)?.at ?? -1) + NOTE / 2;
+  const s = all.find((s) => Math.abs(t - s.at) < NOTE / 2);
+  return { striking: t < end, who: s?.who, swing: s ? Math.cos(((t - s.at) / NOTE) * Math.PI) ** 2 : 0 };
 }
 
 /** Stone mouldings round an entrance. */
