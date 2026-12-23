@@ -82,5 +82,8 @@
   "1306030746": {"at":"85-87 Briggate, corner of The Headrow (Tesco)","street":"Briggate","levels":3,"tint":"#d5d4cb","material":"concrete","windows":"strip","source":"https://commons.wikimedia.org/wiki/File:Tesco_Express,_Briggate,_Leeds_-_geograph.org.uk_-_6039969.jpg"},
   "1306030747": {"at":"51-53 The Headrow (Horse and Trumpet)","street":"The Headrow","levels":3,"tint":"#c99b87","material":"brick","windows":"pair","bays":3,"trims":[{"gables":1,"shape":"pediment"}],"source":"https://britishlistedbuildings.co.uk/101255860-the-horse-and-trumpet-hotel-city-and-hunslet-ward"},
   "1355769397": {"at":"14-20 The Headrow (former Odeon)","street":"The Headrow","levels":4,"tint":"#c99b87","material":"brick","windows":"sash","bays":17,"source":"https://britishlistedbuildings.co.uk/101255903-former-the-odeon-cinema-city-and-hunslet-ward"},
-  "1358519154": {"at":"98-101 Kirkgate (First White Cloth Hall)","street":"Kirkgate","levels":3,"tint":"#bd907d","material":"brick","windows":"sash","bays":4,"source":"https://commons.wikimedia.org/wiki/File:Kirkgate,_Leeds_(5th_May_2022)_002.jpg"}
+  "1358519154": {"at":"98-101 Kirkgate (First White Cloth Hall)","street":"Kirkgate","levels":3,"tint":"#bd907d","material":"brick","windows":"sash","bays":4,"source":"https://commons.wikimedia.org/wiki/File:Kirkgate,_Leeds_(5th_May_2022)_002.jpg"},
+  "203475415": {"at":"8 City Walk (Lateral)","street":"Sweet Street","levels":5,"tint":"#d6bf97","material":"brick","windows":"strip","source":"https://www.geograph.org.uk/photo/6871372"},
+  "203560467": {"at":"1 City Walk","street":"City Walk","levels":6,"tint":"#b4b9b8","material":"render","windows":"strip","source":"https://www.caunton.co.uk/project.aspx?id=130&sector="},
+  "203560472": {"at":"2 City Walk","street":"City Walk","levels":6,"tint":"#b4b9b8","material":"render","windows":"strip","source":"https://www.caunton.co.uk/project.aspx?id=130&sector="}
 }

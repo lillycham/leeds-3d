@@ -16,6 +16,7 @@ import type { Floor } from "../move/levels.ts";
 import { fineInk, ink, paper } from "../paper.ts";
 import { courses, flags, hood, sash, sheets, type Wall } from "./classical.ts";
 import { bar } from "./flights.ts";
+import { car, setts } from "./street.ts";
 import type { Landmark } from "./index.ts";
 import { arch, at, block, disc, drum, face, oblong, outline, type P2, run, sides, turned, wall, words } from "./kit.ts";
 import { Signs } from "./signs.ts";
@@ -465,20 +466,12 @@ function bin(u: number, v: number, z: number, paint: Color) {
 /** The setts, the steps, the cars at the kerb, and the wall and gates of the car park. */
 function street(height: Height) {
   const line: Pt[] = [[241.5, -189.8], [236.8, -198.8], [223.1, -227.4], [220.5, -236.7], [217.1, -254.3]], H = 3.2, on = ([x, y]: Pt) => [x, y, height(x, y) + 0.035];
-  // Rows of setts across the street, with the joints staggered.
-  let row = 0;
-  for (let i = 1; i < line.length; i++) {
-    const [a, b] = [line[i - 1], line[i]], l = Math.hypot(b[0] - a[0], b[1] - a[1]), t: Pt = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], p = (s: number, o: number): Pt => [a[0] + t[0] * s - t[1] * o, a[1] + t[1] * s + t[0] * o];
-    for (let s = 0; s < l; s += 0.42, row++) {
-      m.fine.line(on(p(s, -H)), on(p(s, 0))); m.fine.line(on(p(s, 0)), on(p(s, H)));
-      for (let o = -H + (row % 2) * 0.32 + 0.3; o < H; o += 0.64) m.fine.line(on(p(s, o)), on(p(Math.min(l, s + 0.42), o)));
-    }
-  }
+  setts(m, line, H, height);
   // The alley beside the front door.
   for (let v = 0.3, k = 0; v < 13; v += 0.4, k++) { m.fine.line(on(P(-1.9, v)), on(P(-0.1, v))); for (let u = -1.8 + (k % 2) * 0.25; u < -0.1; u += 0.5) m.fine.line(on(P(u, v)), on(P(u, v + 0.4))); }
   // Two steps up to each door.
   for (const [[a, b], rise] of [[FRONT.door, [0.28, 0.46]], [FRONT.fire, [0.2, 0.36]]] as const) rise.forEach((h, i) => { const v = i ? -0.32 : -0.64, z = (b < 5 ? STREET : 3.17) + h; box(a - 0.15, v, b + 0.15, i ? 0 : -0.32, 2.6, z, col.stone); floors.push({ poly: [[P(a - 0.15, v), P(b + 0.15, v), P(b + 0.15, i ? 0 : -0.32), P(a - 0.15, i ? 0 : -0.32)]], z }); });
-  CARS.forEach((paint, i) => car(5.2 + i * 5.3, -3.45, height, paint));
+  CARS.forEach((paint, i) => solids.push([car(m, P(5.2 + i * 5.3, -3.45), T, height, paint)]));
   // A low wall with railings carries on from the corner, then the gates, which stand open.
   const w0: Pt = P(L + 0.1, 0.25), w1: Pt = P(L + 5.2, 0.25), f = wall(w0, w1, 0), g = height(...w0) - 0.05, n = f.w / 2;
   block(m.card, f, oblong(-n, g - 0.8, n, g + 1), -0.35, 0, col.brick, true); block(m.card, f, oblong(-n, g + 1, n, g + 1.1), -0.4, 0.05, col.stone, true); outline(m.ink, f, oblong(-n, g - 0.1, n, g + 1.1), 0.055);
@@ -497,19 +490,6 @@ function bicycle([x, y]: Pt, z: number, paint: Color) {
   for (const s of [-0.52, 0.52]) for (const d of [-0.012, 0.012]) outline(m.ink, f, disc(s, 0.34, 0.33, 18), d);
   for (const [a, b] of [[[-0.52, 0.34], [-0.05, 0.32]], [[-0.05, 0.32], [-0.18, 0.85]], [[-0.18, 0.78], [0.36, 0.8]], [[-0.05, 0.32], [0.36, 0.76]], [[0.34, 0.92], [0.52, 0.34]], [[-0.52, 0.34], [-0.18, 0.75]]]) bar(m.card, q(a[0], a[1]), q(b[0], b[1]), 0.018, paint);
   block(m.card, f, oblong(-0.3, 0.86, -0.08, 0.91), -0.06, 0.06, col.black, true); bar(m.card, at(f, 0.36, 0.95, -0.24), at(f, 0.36, 0.95, 0.24), 0.016, col.black);
-}
-
-/** A small car, folded from one strip of card. */
-function car(u: number, v: number, height: Height, paint: Color) {
-  const f = wall(P(u - 2, v + 0.85), P(u + 2, v + 0.85), height(...P(u, v))), g: P2[] = [[-2, 0.28], [2, 0.28], [2.02, 0.75], [1.3, 0.92], [0.72, 1.42], [-0.95, 1.45], [-1.75, 0.98], [-2.02, 0.92]], out = wall(P(u - 2, v - 0.85), P(u + 2, v - 0.85), f.z);
-  block(m.card, out, g, -1.7, 0, paint, true);
-  const far = wall(P(u + 2, v + 0.85), P(u - 2, v + 0.85), f.z), glass: P2[] = [[-1.45, 0.98], [1.08, 0.95], [0.64, 1.35], [-0.88, 1.38]];
-  for (const [e, sg] of [[out, 1], [far, -1]] as const) {
-    const flip = (r: P2[]): P2[] => (sg > 0 ? r : r.map(([s, z]): P2 => [-s, z]).reverse());
-    face(m.card, e, flip(glass), [], 0.008, col.pane); outline(m.ink, e, flip(g), 0.004); outline(m.ink, e, flip(glass), 0.012); m.ink.line(at(e, -0.15 * sg, 0.35, 0.012), at(e, -0.15 * sg, 1.37, 0.012));
-    for (const s of [-1.25, 1.25]) { block(m.card, e, disc(s, 0.31, 0.31, 14), -0.18, 0.02, col.black); face(m.card, e, disc(s, 0.31, 0.17, 10), [], 0.026, col.steel); }
-  }
-  stop(u - 2, v - 0.85, u + 2, v + 0.85);
 }
 
 /** Down the hill: the dentist, the Civic Trust in its green shopfront, and the white gable of Shears Yard. */
