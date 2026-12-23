@@ -238,6 +238,7 @@ export function clockHands(f: Frame, z: number, d: number, r: number) {
 export function beam(m: Sheet, a: number[], b: number[], r: number, c4: Color) {
   const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(...d) || 1, flat = Math.hypot(d[0], d[1]) || 1;
   const i = [(-d[1] / flat) * r, (d[0] / flat) * r, 0], j = [(-d[2] * d[0]) / (l * flat) * r, (-d[2] * d[1]) / (l * flat) * r, (flat / l) * r];
+  if (Math.hypot(d[0], d[1]) < 1e-6) { i[0] = r; i[1] = 0; j[0] = 0; j[1] = Math.sign(d[2]) * r; j[2] = 0; } // upright: any pair of sides will do
   const c = [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([p, q]) => [i[0] * p + j[0] * q, i[1] * p + j[1] * q, i[2] * p + j[2] * q]);
   c.forEach((e, k) => { const g = c[(k + 1) % 4], add = (p: number[], q: number[]) => [p[0] + q[0], p[1] + q[1], p[2] + q[2]]; m.tri(add(a, e), add(b, g), add(b, e), c4); m.tri(add(a, e), add(a, g), add(b, g), c4); });
 }
