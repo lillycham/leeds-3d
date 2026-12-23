@@ -4,11 +4,11 @@ import type { Sheet } from "../city/mesh.ts";
 import type { Pt } from "../city/types.ts";
 
 /** A flat bit of wall: `s` runs along it (left to right from outside), z is up, d is out from it. */
-export type Frame = { o: Pt; t: Pt; n: Pt; z: number };
+export type Frame = { o: Pt; t: Pt; n: Pt; z: number; /** How much the wall climbs for each metre along it. */ k?: number };
 export type P2 = [s: number, z: number];
 
 export const at = (f: Frame, s: number, z: number, d = 0) =>
-  [f.o[0] + f.t[0] * s + f.n[0] * d, f.o[1] + f.t[1] * s + f.n[1] * d, f.z + z];
+  [f.o[0] + f.t[0] * s + f.n[0] * d, f.o[1] + f.t[1] * s + f.n[1] * d, f.z + z + (f.k ?? 0) * s];
 
 /** The wall from a to b, with the building on the left. s is 0 in the middle. */
 export function wall(a: Pt, b: Pt, z: number): Frame & { w: number } {

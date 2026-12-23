@@ -5,7 +5,15 @@ import { model } from "./model.ts";
 
 test("every street under the railway can be walked, and the closed arches cannot", () => {
   const { walls: w, made } = model();
+  w.board = [-816, -787, 816, 788]; // the line goes on into the next tiles
   const routes: Record<string, Pt[]> = {
+    "Briggate": [[-80, -266], [-80, -275], [-79, -291]],
+    "Church Lane": [[361.5, -148], [363, -155], [361, -164]],
+    "Duke Street, west": [[474, -118], [474, -140]],
+    "Duke Street, east": [[494, -112], [494, -133]],
+    "Brick Street": [[565, -92], [567, -110]],
+    "St Peter's Street": [[650, -70], [651, -88]],
+    "Marsh Lane": [[696, -60], [681, -72], [669, -86]],
     "Call Lane": [[14, -231], [10.5, -255], [9.7, -259]],
     "Crown Street": [[86, -214], [80, -232], [76.5, -244], [75, -252]],
     "Assembly Street": [[147.5, -198.5], [152, -208.5]],
