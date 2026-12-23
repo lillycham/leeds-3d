@@ -26,7 +26,7 @@ scene.background = new Color(DESK);
 
 const height = groundHeight(city), levels = new Levels(height);
 const [bx, by] = [city.board[2] - city.board[0], city.board[3] - city.board[1]];
-const board: City["board"] = [city.board[0] - bx, city.board[1] - by, city.board[2] + bx, city.board[3] + by];
+const board: City["board"] = [city.board[0] - bx, city.board[1] - 2 * by, city.board[2] + bx, city.board[3] + by];
 scene.add(plinth(board, height));
 /** The tiles so far. The middle one is there from the start. */
 const tiles: Built[] = [], boxes: Box3[] = [], thinned: ReturnType<typeof lay>["less"][] = [], solid: Object3D[] = [];
@@ -75,7 +75,7 @@ upload(centre);
 const lit = { at: new Vector3(NaN), reach: 0 };
 /** One map for the whole board would be coarse up close, so the shadows cover what is in view and follow it. */
 function shade(at: Vector3, far: number) {
-  const reach = [150, 300, 600, 1250].find((r) => r >= far) ?? 1250;
+  const reach = [150, 300, 600, 1400].find((r) => r >= far) ?? 1400;
   if (reach === lit.reach && at.distanceTo(lit.at) < reach * 0.3) return;
   lit.at.copy(at); lit.reach = reach;
   // Move in whole steps of the map, or the edges would crawl.
@@ -91,7 +91,7 @@ function shade(at: Vector3, far: number) {
 
 const camera = new PerspectiveCamera(32, 1, 1, 9000);
 const controls = new MapControls(camera, canvas);
-controls.target.set(0, 0, 10);
+controls.target.set((board[0] + board[2]) / 2, 0, -(board[1] + board[3]) / 2);
 controls.enableDamping = true;
 controls.maxPolarAngle = 1.45;
 controls.minDistance = 40;
@@ -224,7 +224,7 @@ addEventListener("resize", fit);
 })();
 fit();
 // Start far enough back to see the whole board, whatever the window shape.
-camera.position.set(-0.32, 0.66, 0.68).normalize().multiplyScalar(2700 / Math.min(1, camera.aspect * 0.8)).add(controls.target);
+camera.position.set(-0.32, 0.66, 0.68).normalize().multiplyScalar(3100 / Math.min(1, camera.aspect * 0.8)).add(controls.target);
 ask();
 
 // The other tiles, one at a time, with a frame between them so that the page stays awake.

@@ -16,7 +16,7 @@ import { ink, paper } from "./paper.ts";
 import { thin } from "./thin.ts";
 
 /** The other tiles, nearest to the middle first. */
-export const AROUND = ["n", "s", "e", "w", "ne", "nw", "se", "sw"];
+export const AROUND = ["n", "s", "e", "w", "ne", "nw", "se", "sw", "ss", "sse", "ssw"];
 /** Heights at which plain windows look for a landmark in front of them. */
 const ABOVE = [6, 10, 14];
 

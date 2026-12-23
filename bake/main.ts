@@ -1,4 +1,4 @@
-// OSM and lidar in; public/city.json (the middle tile) and public/tiles/*.json (the other eight) out.
+// OSM and lidar in; public/city.json (the middle tile) and public/tiles/*.json (the others) out.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { BBOX } from "./area.ts";
 import { area, inPoly, meet, minus, rect, ringArea, strokes, trim, union, widen, type Poly, type Pt, type Ring } from "./geom.ts";
@@ -18,8 +18,8 @@ type El =
   | { type: "way"; id: number; nodes: number[]; tags?: Tags }
   | { type: "relation"; id: number; members: { type: string; ref: number; role: string }[]; tags?: Tags };
 
-// Nine downloads, which share the elements along their edges. The middle one goes first.
-const parts = [4, 0, 1, 2, 3, 5, 6, 7, 8].map((i): El[] => JSON.parse(readFileSync(`data/raw/wide/osm-${i}.json`, "utf8")).elements);
+// One download for each tile. They share the elements along their edges. The middle one goes first.
+const parts = [4, 0, 1, 2, 3, 5, 6, 7, 8, 9, 10, 11].map((i): El[] => JSON.parse(readFileSync(`data/raw/wide/osm-${i}.json`, "utf8")).elements);
 const els: El[] = [...new Map(parts.flat().reverse().map((e) => [e.type + e.id, e])).values()].reverse();
 
 // Local frame: metres east and north of the middle of the board.
@@ -35,8 +35,8 @@ for (const e of els) {
 const [w, s] = toGrid(BBOX.w, BBOX.s), [e, n] = toGrid(BBOX.e, BBOX.n);
 const middle: City["board"] = [Math.ceil(w - ex) + 6, Math.ceil(s - ny) + 6, Math.floor(e - ex) - 6, Math.floor(n - ny) - 6];
 const [across, up] = [middle[2] - middle[0], middle[3] - middle[1]];
-const board: City["board"] = [middle[0] - across, middle[1] - up, middle[2] + across, middle[3] + up];
-const TILES = ["sw", "s", "se", "w", "c", "e", "nw", "n", "ne"].map((id, i) => { const dx = ((i % 3) - 1) * across, dy = (Math.floor(i / 3) - 1) * up; return { id, board: [middle[0] + dx, middle[1] + dy, middle[2] + dx, middle[3] + dy] as City["board"] }; });
+const board: City["board"] = [middle[0] - across, middle[1] - 2 * up, middle[2] + across, middle[3] + up];
+const TILES = ["ssw", "ss", "sse", "sw", "s", "se", "w", "c", "e", "nw", "n", "ne"].map((id, i) => { const dx = ((i % 3) - 1) * across, dy = (Math.floor(i / 3) - 2) * up; return { id, board: [middle[0] + dx, middle[1] + dy, middle[2] + dx, middle[3] + dy] as City["board"] }; });
 const within = ([x, y]: Pt, [x0, y0, x1, y1]: City["board"]) => x >= x0 && x < x1 && y >= y0 && y < y1;
 const central = (ps: Poly[]) => within(centre(ps), middle);
 /** The middle of the largest piece, by area. */
@@ -185,7 +185,7 @@ const tidy = (ps: Poly[]) =>
     return ringArea(q) > 0 === (i === 0) ? q : q.reverse(); // outer rings turn left, holes turn right
   }));
 
-const dsm = await raster("data/raw/wide/dsm.tif"), dtm = await raster("data/raw/wide/dtm.tif");
+const [dsm, dtm] = await Promise.all(["dsm", "dtm"].map(async (name) => { const [a, b] = await Promise.all(["", "-south"].map((part) => raster(`data/raw/wide/${name}${part}.tif`))); return a && b && ((e: number, n: number) => { const v = a(e, n); return Number.isFinite(v) ? v : b(e, n); }); }));
 const nudge = dsm && dtm ? align(kept.filter((k) => k.area > 150 && central(k.polys)).flatMap((k) => k.polys), (x, y) => dsm(x + ex, y + ny)) : undefined;
 if (nudge) console.log(`lidar nudge ${nudge.dx.toFixed(2)}, ${nudge.dy.toFixed(2)} m, mean drop at walls ${nudge.score.toFixed(1)} m`);
 const surface = (x: number, y: number) => dsm!(x + ex + nudge!.dx, y + ny + nudge!.dy);
@@ -261,7 +261,7 @@ function tidyRoof(r: Roof): Roof {
 const STEP = 4;
 let ground: City["ground"], low = Infinity;
 if (nudge) {
-  const nx = Math.ceil((board[2] - board[0]) / STEP) + 1, y0 = middle[1] - Math.ceil(up / STEP) * STEP, my = Math.ceil((board[3] - y0) / STEP) + 1;
+  const nx = Math.ceil((board[2] - board[0]) / STEP) + 1, y0 = middle[1] - Math.ceil((2 * up) / STEP) * STEP, my = Math.ceil((board[3] - y0) / STEP) + 1;
   const z: number[] = [];
   for (let j = 0; j < my; j++) for (let i = 0; i < nx; i++) z.push(r2(terrain(board[0] + i * STEP, y0 + j * STEP)));
   // Zero is the lowest point of the middle tile. The river is below that.

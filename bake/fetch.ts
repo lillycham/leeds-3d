@@ -1,7 +1,7 @@
 // Downloads the raw data once into data/raw. Anything already there is kept.
 // `node bake/fetch.ts osm` skips the lidar.
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { type BBOX, CELLS, GRID } from "./area.ts";
+import { type BBOX, CELLS, GRIDS } from "./area.ts";
 
 const RAW = "data/raw/wide";
 const UA = "osm-building-query/1.0";
@@ -25,14 +25,13 @@ async function osm(name: string, { w, s, e, n }: typeof BBOX) {
 }
 
 /** Coverage names carry a dataset id, so ask the service instead of hard-coding it. */
-async function lidar(name: string, service: string) {
+async function lidar(name: string, service: string, { x0, y0, x1, y1 }: (typeof GRIDS)[""]) {
   const out = `${RAW}/${name}.tif`;
   if (existsSync(out)) return true;
   const wcs = `${EA}/${service}/wcs?service=WCS&version=2.0.1`;
   const caps = (await get(`${wcs}&request=GetCapabilities`, 60_000)).toString();
   const id = caps.match(/CoverageId>([^<]*Elevation[^<]*)</)?.[1];
   if (!id) throw new Error("no elevation coverage listed");
-  const { x0, y0, x1, y1 } = GRID;
   const tif = await get(
     `${wcs}&request=GetCoverage&coverageId=${id}&subset=E(${x0},${x1})&subset=N(${y0},${y1})&format=image/tiff`,
     180_000,
@@ -45,20 +44,20 @@ async function lidar(name: string, service: string) {
 }
 
 mkdirSync(RAW, { recursive: true });
-// The server limits the nodes in one reply, so the map comes in nine parts.
+// The server limits the nodes in one reply, so the map comes in parts.
 for (const [i, cell] of CELLS.entries()) await osm(`osm-${i}`, cell);
 if (process.argv[2] === "osm") process.exit(0);
 
 // The lidar server rate-limits hard. One request at a time, with a long gap after a refusal.
-const wanted: [string, string][] = [
-  ["dsm", "lidar-composite-digital-surface-model-last-return-dsm-1m"],
-  ["dtm", "lidar-composite-digital-terrain-model-dtm-1m"],
-];
+const wanted = Object.entries(GRIDS).flatMap(([part, grid]) => [
+  [`dsm${part}`, "lidar-composite-digital-surface-model-last-return-dsm-1m", grid] as const,
+  [`dtm${part}`, "lidar-composite-digital-terrain-model-dtm-1m", grid] as const,
+]);
 let left = TRIES;
-for (const [name, service] of wanted) {
+for (const [name, service, grid] of wanted) {
   while (left > 0) {
     try {
-      if (await lidar(name, service)) break;
+      if (await lidar(name, service, grid)) break;
     } catch (e) {
       left--;
       console.log(`${new Date().toISOString().slice(11, 19)} ${name}: ${(e as Error).message}, ${left} tries left`);

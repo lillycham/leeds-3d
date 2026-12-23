@@ -57,9 +57,9 @@ export type Shop = { name: string; at: Pt; kind: string; street?: string; area?:
 export type Street = { name: string; kind: string; line: Pt[]; w: number; roofed: boolean };
 /** A road or path in the air. Each point has a height, on the same scale as the ground. */
 export type Bridge = { name: string; kind: string; line: [x: number, y: number, z: number][]; w: number };
-/** One tile of the model. The middle one also has the ground of all nine. */
+/** One tile of the model. The middle one also has the ground of all. */
 export type City = {
-  /** Its place: "c" in the middle, then "n", "ne" and so on. */
+  /** Its place: "c" in the middle, then "n", "ne" and so on. The row south of "s" is "ssw", "ss" and "sse". */
   id: string;
   board: [number, number, number, number];
   /** Heights in metres above the lowest point, row by row from the south-west. Absent until baked from lidar. */
