@@ -1,13 +1,14 @@
 // Holy Trinity Church, Boar Lane, by William Etty, 1721-27. The top three stages of the tower are by R. D. Chantrell,
 // after the wooden spire blew down in 1839.
-// Position, width and heights come from the map and the lidar, the parts from the listing and photographs.
+// The inside is in churchhall.ts. Position, width and heights come from the map and the lidar, the parts from the listing and photographs.
 // Guessed: the height of each tower stage, scaled from one photograph, and the rooms on the north side.
 import { Color, Group, LineSegments, Mesh, type PerspectiveCamera, Vector3 } from "three";
 import type { Font } from "three/addons/loaders/FontLoader.js";
 import type { Height } from "../city/ground.ts";
 import { Sheet } from "../city/mesh.ts";
 import type { Building, Poly, Pt } from "../city/types.ts";
-import { fineInk, ink, paper } from "../paper.ts";
+import { fineInk, indoors, ink, paper } from "../paper.ts";
+import { blinds, churchHall } from "./churchhall.ts";
 import type { Landmark } from "./index.ts";
 import { arch, at, block, clockHands, disc, drum, face, type Frame, glaze, grow, oblong, outline, type P2, run, sides, skin, turned, wall } from "./kit.ts";
 
@@ -33,19 +34,22 @@ export function church(_: Building, height: Height, _font: Font): Landmark {
   const south = f(p(0, 0), p(LONG, 0)), east = f(p(LONG, 0), p(LONG, WIDE)), west = f(p(0, WIDE), p(0, 0)), north = f(p(LONG, WIDE), p(0, WIDE));
   split(south, 7).forEach((w, i) => bay(w, i === 0 || i === 6 ? "door" : "window", i));
   split(west, 3).forEach((w, i) => { if (i !== 1) bay(w, "window", i); });
-  split(east, 3).forEach((w, i) => { if (i !== 1) bay(w, "window", i); });
+  split(east, 3).forEach((w, i) => { if (i !== 1) bay(w, "window", i, i ? 1 : 0, i ? 0 : 1); }); // cut short, where the apse opens into the church
   front(split(west, 3)[1]);
   apse();
   face(m.card, north, oblong(-LONG / 2, -2, LONG / 2, H), [], 0, col.stone);
 
   // Entablature, blocking course and flaming urns.
   const ring = [p(0, 0), p(LONG, 0), p(LONG, WIDE), p(0, WIDE)];
-  const band = (s: [number, number][], inked: number[], c = col.trim) => skin(m.card, s.map(([d, z]) => ({ pts: grow(ring, d), z: base + z })), c, m.ink, inked);
-  band([[0.22, -2], [0.22, 0.75], [0.1, 0.85]], [1]);
+  // The bands stop at the apse, which opens into the church.
+  const loop = [p(LONG, 10.6), p(LONG, WIDE), p(0, WIDE), p(0, 0), p(LONG, 0), p(LONG, 2.8)];
+  const band = (s: [number, number][], inked: number[], line = loop) => skin(m.card, s.map(([d, z]) => ({ pts: grow(line, d), z: base + z })), col.trim, m.ink, inked, true);
+  for (const l of [[...loop.slice(0, 3), p(0, 8.7), p(1, 8.7)], [p(1, 4.7), p(0, 4.7), ...loop.slice(3)]]) band([[0.22, -2], [0.22, 0.75], [0.1, 0.85]], [1], l); // and at the west door
   band([[0.18, 8.55], [0.26, 8.6], [0.26, 8.85], [0.18, 8.9], [0.18, 9.7]], [1, 2]);
   band([[0.18, 9.65], [0.4, 9.75], [0.75, 9.95], [0.75, 10.15], [0.05, 10.25], [0.05, H], [-0.4, H], [-0.4, H - 0.6]], [1, 2, 3, 5, 6]);
   for (const w of [south, west, east]) for (let k = 0, n = Math.round(w.w / 1.02); k < n; k++) { // triglyphs
     const s = ((k + 0.5) / n - 0.5) * w.w;
+    if (w === east && Math.abs(s) < 4) continue;
     for (const e of [-0.13, 0, 0.13]) block(m.card, w, oblong(s + e - 0.045, 8.95, s + e + 0.045, 9.6), 0.16, 0.25, col.trim);
   }
   for (let i = 0; i <= 7; i++) urn(p((i / 7) * (LONG - 0.6) + 0.3, 0.25), H);
@@ -66,16 +70,26 @@ export function church(_: Building, height: Height, _font: Font): Landmark {
   const vestry = rooms(WIDE + 0.02, 17.4, 10.4, 1, LONG - 1.2), lower = rooms(17.42, 21.6, 6.4, 0.8, 24);
 
   const clocks = tower();
+  blinds(m.card, p, base);
 
   const body = new Mesh(m.card.mesh(), paper);
   body.castShadow = body.receiveShadow = true;
   const detail = new LineSegments(m.fine.edges(), fineInk), group = new Group().add(body, new LineSegments(m.ink.edges(), ink), detail, ...clocks.map((c) => c.group));
+  // The room is drawn only when someone could see in.
+  const room = churchHall(p, base, Math.atan2(U[1], U[0]));
+  const inner = new Mesh(room.m.card.mesh(), indoors), close = new LineSegments(room.m.fine.edges(), fineInk), inside = new Group().add(inner, new LineSegments(room.m.ink.edges(), ink), close);
+  inner.castShadow = inner.receiveShadow = true;
+  group.add(inside);
   const middle = new Vector3(p(12, 5)[0], base + 10, -p(12, 5)[1]);
   const apseSolid: Pt[] = Array.from({ length: 9 }, (_, k): Pt => { const t = (k / 8 - 0.5) * Math.PI; return p(LONG + 2.7 * Math.cos(t), WIDE / 2 + 4.1 * Math.sin(t)); });
   return {
-    group, floors: [], solids: [[ring], [vestry], [lower], [apseSolid], [[p(-0.75, WIDE / 3), p(0, WIDE / 3), p(0, (2 * WIDE) / 3), p(-0.75, (2 * WIDE) / 3)]]] as Poly[],
+    group, floors: room.floors, pits: [room.bay], rooms: [{ name: "Holy Trinity Church", poly: room.bay }],
+    // The church with the room cut out of it, open at the west door.
+    solids: [[[p(0, 0), p(LONG, 0), ...apseSolid, p(LONG, WIDE), p(0, WIDE), p(0, (2 * WIDE) / 3), p(-0.75, (2 * WIDE) / 3), p(-0.75, WIDE / 2 + 0.95), ...room.bay, p(-0.75, WIDE / 2 - 0.95), p(-0.75, WIDE / 3), p(0, WIDE / 3)]], ...room.solids, [vestry], [lower]] as Poly[],
     update(camera: PerspectiveCamera, now: Date) {
       detail.visible = camera.position.distanceTo(middle) * Math.tan((camera.fov * Math.PI) / 360) < 75;
+      inside.visible = camera.position.distanceTo(middle) < 70;
+      close.visible = camera.position.distanceTo(middle) < 30;
       for (const c of clocks) c.set(now);
     },
   };
@@ -97,17 +111,18 @@ function pediment(f: Frame, s: number, z: number, half: number, curved: boolean)
 }
 
 /** Courses of stone, drawn. */
-function courses(f: Wall, z0: number, z1: number) {
+function courses(f: Wall, z0: number, z1: number, door?: [half: number, top: number]) {
   for (let z = z0, k = 0; z < z1; z += 0.42, k++) {
-    outline(m.fine, f, [[-f.w / 2, z], [f.w / 2, z]], 0.006, false);
-    for (let s = -f.w / 2 + (k % 2 ? 0.35 : 0.75); s < f.w / 2; s += 0.95) outline(m.fine, f, [[s, z], [s, Math.min(z1, z + 0.42)]], 0.006, false);
+    if (door && z < door[1]) for (const e of [-1, 1]) outline(m.fine, f, [[e * door[0], z], [(e * f.w) / 2, z]], 0.006, false);
+    else outline(m.fine, f, [[-f.w / 2, z], [f.w / 2, z]], 0.006, false);
+    for (let s = -f.w / 2 + (k % 2 ? 0.35 : 0.75); s < f.w / 2; s += 0.95) if (!door || z > door[1] || Math.abs(s) > door[0]) outline(m.fine, f, [[s, z], [s, Math.min(z1, z + 0.42)]], 0.006, false);
   }
 }
 
-function bay(f: Wall, kind: "door" | "window", i: number) {
+function bay(f: Wall, kind: "door" | "window", i: number, short0 = 0, short1 = 0) {
   const w = f.w / 2, upper = oblong(-0.72, 6.05, 0.72, 7.55), lower = kind === "window" ? arch(0, 0.72, 1.75, 3.7, 10) : oblong(-0.85, 0.1, 0.85, 3.9), tint = { trim: col.trim, pane: col.pane, sash: col.sash };
-  face(m.card, f, oblong(-w, -2, w, 9.8), [lower, upper], 0, col.stone);
-  courses(f, 0.9, 8.5);
+  face(m.card, f, oblong(-w + short0, -2, w - short1, 9.8), [lower, upper], 0, col.stone);
+  if (short0 + short1 === 0) courses(f, 0.9, 8.5);
   glaze(m, f, upper, 0.72, 0, [-0.24, 0.24], [6.55, 7.05], tint);
   block(m.card, f, oblong(-0.98, 7.55, 0.98, 7.8), 0, 0.12, col.trim);
   for (const sg of [-1, 1]) block(m.card, f, oblong(sg > 0 ? 0.74 : -0.92, 5.85, sg > 0 ? 0.92 : -0.74, 7.55), 0, 0.1, col.trim);
@@ -127,7 +142,7 @@ function bay(f: Wall, kind: "door" | "window", i: number) {
     for (const sg of [-1, 1]) for (let k = 0; k < 6; k++) block(m.card, f, oblong(sg > 0 ? 0.87 : -1.17 - (k % 2 ? 0.14 : 0), 0.1 + k * 0.72, sg > 0 ? 1.17 + (k % 2 ? 0.14 : 0) : -0.87, 0.1 + k * 0.72 + 0.6), 0, 0.14, col.trim); // Gibbs surround
   }
   pediment(f, 0, 4.72, 1.2, i % 2 === 1);
-  for (const s of [-w, w]) pilaster(f, s, 0.7, 8.6, 0.36);
+  for (const s of [-w, w]) if (!(s < 0 ? short0 : short1)) pilaster(f, s, 0.7, 8.6, 0.36);
 }
 /** Giant Doric pilasters: each bay draws its half of the one it shares. */
 function pilaster(f: Wall, s: number, z0: number, z1: number, half: number) {
@@ -141,10 +156,9 @@ function pilaster(f: Wall, s: number, z0: number, z1: number, half: number) {
 function front(f: Wall) {
   const g: Wall = { ...f, o: at(f, 0, 0, 0.7).slice(0, 2) as Pt }, w = f.w / 2, door = arch(0, 0.95, 0.1, 3.0, 12), high = oblong(-0.8, 5.7, 0.8, 7.9);
   face(m.card, g, oblong(-w, -2, w, 9.8), [door, high], 0, col.stone);
-  courses(g, 0.9, 8.5);
+  courses(g, 0.9, 8.5, [0.95, 3.95]);
   for (const s of [-w, w]) { const e = wall(at(f, s, 0, s < 0 ? 0 : 0.7).slice(0, 2) as Pt, at(f, s, 0, s < 0 ? 0.7 : 0).slice(0, 2) as Pt, f.z); face(m.card, e, oblong(-0.35, -2, 0.35, 9.8), [], 0, col.stone); pilaster(g, s, 0.7, 8.6, 0.4); }
   sides(m.card, g, door, -0.45, 0, col.trim, true);
-  face(m.card, g, door, [], -0.45, col.door);
   outline(m.ink, g, door, 0.006);
   face(m.card, g, arch(0, 0.85, 3.0, 3.0, 10), [], -0.44, col.pane);
   for (let k = 1; k < 5; k++) { const t = (k / 5) * Math.PI; m.ink.line(at(g, 0, 3, -0.43), at(g, 0.85 * Math.cos(t), 3 + 0.85 * Math.sin(t), -0.43)); }
@@ -190,7 +204,7 @@ function tower() {
   const pairs = (f: Wall, z0: number, z1: number, r: number) => { for (const sg of [-1, 1]) for (const e of [0.32, 0.98]) { const s = sg * (f.w / 2 - e); block(m.card, f, oblong(s - r, z0, s + r, z1), 0, 0.13, col.trim); block(m.card, f, oblong(s - r - 0.08, z1 - 0.32, s + r + 0.08, z1), 0, 0.2, col.trim); block(m.card, f, oblong(s - r - 0.05, z0, s + r + 0.05, z0 + 0.2), 0, 0.17, col.trim); } };
 
   // Plain base, up out of the roof.
-  each(3.1, (f) => { face(m.card, f, oblong(-3.1, H - 1.5, 3.1, 13), [], 0, col.stone); courses(f, H, 13); });
+  each(3.1, (f) => { face(m.card, f, oblong(-3.1, H - 0.4, 3.1, 13), [], 0, col.stone); courses(f, H, 13); });
   rim(3.1, [[0, 12.8], [0.35, 13], [0.35, 13.2], [-0.2, 13.3]], [1, 2]);
   // First stage: bells.
   each(2.85, (f) => { const h = louvre(f, 0.6, 14.4, 16.3); face(m.card, f, oblong(-2.85, 13.2, 2.85, 18.2), [h], 0, col.stone); pairs(f, 13.5, 17.6, 0.2); });

@@ -10,7 +10,7 @@ export type Light = { c: number; half: number; sill: number; spring: number; ris
 
 const radius = (o: Light) => (o.rise ** 2 + o.half ** 2) / (2 * o.half);
 /** The height of the head over a point s. */
-const head = (o: Light, s: number) => (o.rise ? o.spring + Math.sqrt(Math.max(0, radius(o) ** 2 - (Math.abs(s - o.c) + radius(o) - o.half) ** 2)) : o.spring);
+export const head = (o: Light, s: number) => (o.rise ? o.spring + Math.sqrt(Math.max(0, radius(o) ** 2 - (Math.abs(s - o.c) + radius(o) - o.half) ** 2)) : o.spring);
 
 /** Only the arch, from the right springing over the point to the left one. */
 export function curve(o: Light, n = 5): P2[] {

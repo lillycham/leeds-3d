@@ -9,10 +9,13 @@ import { Color, Group, LineSegments, Mesh, type PerspectiveCamera, Vector3 } fro
 import type { Height } from "../city/ground.ts";
 import type { City, Poly, Pt } from "../city/types.ts";
 import type { Floor } from "../move/levels.ts";
-import { fineInk, ink, paper } from "../paper.ts";
+import type { Font } from "three/addons/loaders/FontLoader.js";
+import { fineInk, indoors, ink, paper } from "../paper.ts";
 import { balustrade, box, column, courses, globe, hipped, hood, line, loft, pilaster, plan, post, sash, sheets, spot, steps, take, urn, type Wall } from "./classical.ts";
 import type { Landmark } from "./index.ts";
 import { arch, at, block, clockHands, disc, face, grow, oblong, outline, type P2, run, sides, skin, turned, wall } from "./kit.ts";
+import { arc } from "./room.ts";
+import { ARCH, blinds, DOORS, LUNETTE, victoriaHall } from "./victoriahall.ts";
 
 const col = {
   stone: new Color("#d3c29f"), trim: new Color("#ddcfb0"), rough: new Color("#c6b48f"), dark: new Color("#b5a481"), pane: new Color("#8f9b99"), sash: new Color("#f2ecdd"), door: new Color("#6b5d50"),
@@ -33,7 +36,7 @@ const HOUR = 246.25, TOLL = 3; // Hz and seconds
 let m = sheets();
 const f = (a: Pt, b: Pt) => wall(p(...a), p(...b), B);
 
-export function townHall(city: City, height: Height): Landmark {
+export function townHall(city: City, height: Height, roman: Font): Landmark {
   m = sheets();
   take(city, 27779500, 1396455643); // the second is one of the plinths
   const floors: Floor[] = [], solids: Poly[] = [];
@@ -41,7 +44,9 @@ export function townHall(city: City, height: Height): Landmark {
   const rest: Pt[] = [[C, 0], [W, 0], [W, P0], [IN, P0], [IN, P1], [W, P1], [W, LONG], [N, LONG], [N, BACK], [-N, BACK], [-N, LONG], [-W, LONG], [-W, P1], [-IN, P1], [-IN, P0], [-W, P0], [-W, 0], [-C, 0]];
   const low = [...rest, [-C, DEEP], [C, DEEP]].map((q) => p(...(q as Pt))), high = [...rest, [-C, LINE], [C, LINE]].map((q) => p(...(q as Pt)));
   const band = (ring: Pt[], s: [number, number][], inked: number[], c = col.trim) => skin(m.card, s.map(([d, z]) => ({ pts: grow(ring, d), z: B + z })), c, m.ink, inked);
-  solids.push([low]);
+  // The block has the rooms cut out of it, open at the front doors.
+  const rooms = victoriaHall(p, B, -0.0135, roman);
+  solids.push([[...low.slice(0, -1), ...rooms.bay.map(([u, v]) => p(u, v === rooms.bay[0][1] ? DEEP : v)), low.at(-1)!]], ...rooms.solids); floors.push(...rooms.floors);
 
   // Rough base, and the entablature with its dentils.
   band(low, [[0.5, -1.5], [0.5, 0.5], [0.36, 0.6]], [1, 2], col.rough);
@@ -51,7 +56,9 @@ export function townHall(city: City, height: Height): Landmark {
   band(high, [[0.06, 15.32], [0.06, 16.1]], [], col.stone);
   band(high, [[0.06, 16.1], [0.2, 16.15], [0.2, 16.45], [0.75, 16.5], [0.95, 16.75], [0.95, Z.cornice], [0.1, 17.05], [0.1, Z.roof], [-0.6, Z.roof]], [1, 3, 5, 6]);
   high.forEach((a, i) => { const g = wall(a, high[(i + 1) % high.length], B), k = Math.floor(g.w / 0.8); if (g.w > 2) for (let j = 0; j < k; j++) { const s = ((j + 0.5) / k - 0.5) * g.w; block(m.card, g, oblong(s - 0.17, 16.18, s + 0.17, 16.44), 0.2, 0.42, col.trim); } });
-  m.card.cap([grow(high, -0.6)], B + Z.roof - 0.02, col.lead);
+  // The roof is open under the tower and the great hall, which rise through it.
+  const under: Pt[] = [[-9, 6.4], [9, 6.4], [9, 24.55], [12.9, 24.55], [12.9, 62.9], [10.9, 62.9], [10.9, 75.9], [-10.9, 75.9], [-10.9, 62.9], [-12.9, 62.9], [-12.9, 24.55], [-9, 24.55]];
+  m.card.cap([grow(high, -0.6), under.map((q) => p(...q)).reverse()], B + Z.roof - 0.02, col.lead);
   parapet(high);
 
   // South: a pavilion on each side of the colonnade.
@@ -95,14 +102,21 @@ export function townHall(city: City, height: Height): Landmark {
   north(height, floors);
 
   roofs();
+  blinds(m.card, p, B);
   const clocks = tower(), body = new Mesh(m.card.mesh(), paper);
   body.castShadow = body.receiveShadow = true;
   const detail = new LineSegments(m.fine.edges(), fineInk), group = new Group().add(body, new LineSegments(m.ink.edges(), ink), detail, ...clocks.map((c) => c.group));
+  // The rooms are drawn only when someone could see in.
+  const inner = new Mesh(rooms.m.card.mesh(), indoors), close = new Group().add(new LineSegments(rooms.m.fine.edges(), fineInk), new Mesh(rooms.m.near.mesh(), indoors)), inside = new Group().add(inner, new LineSegments(rooms.m.ink.edges(), ink), close), heart = new Vector3(...[p(0, 40)].flatMap(([a, b]) => [a, B + 8, -b]));
+  inner.castShadow = inner.receiveShadow = true;
+  group.add(inside);
   const [x, y] = p(0, T.v), bell = new Vector3(x, B + 40, -y), middle = new Vector3(x, B + 12, -y - 15);
   return {
-    group, floors, solids, chime: { from: bell, blows: (now) => tolls(now).map((at) => ({ at, hz: HOUR })) },
+    group, floors, solids, rooms: rooms.rooms, chime: { from: bell, blows: (now) => tolls(now).map((at) => ({ at, hz: HOUR })) },
     update(camera: PerspectiveCamera, now: Date) {
       detail.visible = camera.position.distanceTo(middle) * Math.tan((camera.fov * Math.PI) / 360) < 95;
+      inside.visible = camera.position.distanceTo(heart) < 110;
+      close.visible = camera.position.distanceTo(heart) < 50;
       for (const c of clocks) c.set(now);
     },
   };
@@ -147,13 +161,14 @@ function colonnade(floors: Floor[], solids: Poly[]) {
   sides(m.card, g, big, -0.9, 0, col.trim, true);
   hood(m, g, 0, R, spring, 0.5, 0.16, col.trim, 0.34, 18);
   // Doors with pilasters between them, a lintel, and the tympanum: a tall figure with a pair on each side, in outline.
-  face(m.card, g, oblong(-R, Z.base, R, spring - 0.1), [], -0.9, col.stone);
+  face(m.card, g, oblong(-R, Z.base, R, spring - 0.1), DOORS.at.map((s) => oblong(s - DOORS.half, Z.base, s + DOORS.half, DOORS.top)), -0.9, col.stone);
   face(m.card, g, arch(0, R, spring - 0.1, spring, 18), [], -0.9, col.trim);
   box(m.card, g, -R, spring - 0.75, R, spring - 0.1, -0.9, -0.6, col.trim); line(m.ink, g, -R, spring - 0.1, R, spring - 0.1, -0.595); line(m.ink, g, -R, spring - 0.75, R, spring - 0.75, -0.595);
-  for (const s of [-2.75, 0, 2.75]) {
-    const r = oblong(s - 0.95, Z.base, s + 0.95, 7.9);
-    face(m.card, g, r, [], -0.88, col.door); outline(m.ink, g, r, -0.87); line(m.ink, g, s, Z.base, s, 7.9, -0.87);
-    for (const e of [-0.48, 0.48]) { outline(m.fine, g, oblong(s + e - 0.36, 4.0, s + e + 0.36, 5.2), -0.87); outline(m.fine, g, oblong(s + e - 0.36, 5.35, s + e + 0.36, 7.7), -0.87); for (let z = 5.7; z < 7.6; z += 0.62) outline(m.fine, g, disc(s + e, z, 0.26, 8), -0.87); }
+  // The doors stand open. Each opening has a grille over it.
+  for (const s of DOORS.at) {
+    outline(m.ink, g, oblong(s - DOORS.half, Z.base, s + DOORS.half, DOORS.top), -0.89);
+    const r = oblong(s - DOORS.half, DOORS.top + 0.06, s + DOORS.half, 8.3); face(m.card, g, r, [], -0.88, col.door); outline(m.ink, g, r, -0.87);
+    for (let k = 0; k < 5; k++) face(m.card, g, disc(s - 0.76 + k * 0.38, 7.98, 0.15, 8), [], -0.875, col.dark);
   }
   for (const s of [-4.05, -1.38, 1.38, 4.05]) pilaster(m, { ...g, o: spot(g, 0, -0.9) }, s, Z.base, 8.35, 0.22, 0.14, col, 3);
   for (const [s, h, r] of [[0, 3.6, 0.42], [-1.5, 2.5, 0.42], [1.5, 2.5, 0.42], [-2.75, 1.6, 0.4], [2.75, 1.6, 0.4]]) {
@@ -171,7 +186,7 @@ function colonnade(floors: Floor[], solids: Poly[]) {
   m.card.cap([[p(-C, LINE), p(C, LINE), p(C, DEEP), p(-C, DEEP)]], B + Z.order, col.trim, true);
   const floor: Pt[] = [p(-C, -0.2), p(C, -0.2), p(C, DEEP), p(-C, DEEP)];
   m.card.cap([floor], B + Z.base - 0.02, col.trim);
-  floors.push({ poly: [floor], z: B + Z.base - 0.02 });
+  floors.push({ poly: [floor], z: B + Z.base - 0.02 }, { poly: [[p(-C, DEEP - 0.1), p(C, DEEP - 0.1), p(C, 8.2), p(-C, 8.2)]], z: B + Z.base }); // on through the wall, whose foot is lower than the floor
 }
 
 /** The great steps, the lions, the lamps, and the walls round the forecourt. */
@@ -301,11 +316,25 @@ function roofs() {
   // The Victoria Hall, and a lower roof that slopes away from its north gable.
   const H = 13, z0 = 24.6, z1 = 29.8, v0 = T.v + 9.1, v1 = 63;
   const quad = (u0: number, a: number, u1: number, b: number) => [p(u0, a), p(u1, a), p(u1, b), p(u0, b)];
-  m.card.walls([quad(-H, v0, H, v1)], B + Z.roof - 0.5, B + z0, col.stone, 1);
+  for (const g of [f([-H, v0], [H, v0]), f([H, v1], [-H, v1])]) { // the recess goes through the north one
+    face(m.card, g, oblong(-H, Z.roof - 0.5, H, z0), g.n[1] > 0 ? [[[-ARCH - 0.04, Z.roof - 0.48], [ARCH + 0.04, Z.roof - 0.48], ...arc(0, 16.9, ARCH + 0.04, 0.05, Math.PI - 0.05, 24)]] : [], 0, col.stone); outline(m.ink, g, [[-H, Z.roof], [-H, z0], [H, z0], [H, Z.roof]], 0.004, false);
+  }
+  for (const g of [f([H, v0], [H, v1]), f([-H, v1], [-H, v0])]) {
+    const mid = (v0 + v1) / 2, holes = LUNETTE.at.map((v) => arc((v - mid) * (g.n[0] > 0 ? 1 : -1), LUNETTE.z, LUNETTE.r, 0, Math.PI, 12));
+    face(m.card, g, oblong(-g.w / 2, Z.roof - 0.5, g.w / 2, z0), holes, 0, col.stone); outline(m.ink, g, oblong(-g.w / 2, Z.roof - 0.5, g.w / 2, z0), 0.004);
+    for (const h of holes) {
+      const s = h[6][0], ray = (k: number, r: number): P2 => [s + r * Math.cos((k / 5) * Math.PI), LUNETTE.z + r * Math.sin((k / 5) * Math.PI)];
+      sides(m.card, g, h, -0.25, 0, col.trim, true); face(m.card, g, h, [], -0.25, col.pane); outline(m.ink, g, h, 0.006);
+      hood(m, g, s, LUNETTE.r, LUNETTE.z, 0.25, 0.1, col.trim, 0, 12);
+      for (let k = 1; k < 5; k++) m.ink.line(at(g, ...ray(k, 0.88), -0.24), at(g, ...ray(k, LUNETTE.r), -0.24));
+      outline(m.ink, g, arc(s, LUNETTE.z, 0.88, 0, Math.PI, 8), -0.24, false);
+    }
+  }
   hipped(m, g(-H - 0.4, v0 - 0.02, H + 0.4, v1 + 0.02), B + z0, B + z1, 0, 0, col.slate, col.stone);
   for (let v = v0 + 6; v < v1 - 2; v += 8) turned(m.card, p(0, v), B + z1 - 0.3, [[0.35, 0], [0.35, 0.7], [0.5, 0.75], [0.1, 1.1]], col.lead, 6);
   const q = quad(-11, v1 + 0.04, 11, BACK - 1.6), slope = (r: Pt) => B + (Math.hypot(r[0] - q[2][0], r[1] - q[2][1]) < 0.1 || Math.hypot(r[0] - q[3][0], r[1] - q[3][1]) < 0.1 ? 25 : 28.6);
-  m.card.walls([q], B + Z.roof - 0.5, slope, col.stone, 1); m.card.cap([q], slope, col.slate);
+  for (const [a, b] of [[q[1], q[2]], [q[2], q[3]], [q[3], q[0]]]) m.card.walls([[a, b]], B + Z.roof - 0.5, slope, col.stone, 1);
+  m.card.cap([q], slope, col.slate);
   for (let k = 1; k < 8; k++) { const t = k / 8, a = p(-11 + 22 * t, v1 + 0.04), b = p(-11 + 22 * t, BACK - 1.6); m.fine.line([...a, B + 28.61], [...b, B + 25.01]); }
   turned(m.card, p(0, v1), B + z1 - 0.1, [[0.3, 0], [0.3, 0.4], [0.12, 0.6], [0.28, 1], [0.03, 2]], col.trim, 6);
   // The four ventilating towers.

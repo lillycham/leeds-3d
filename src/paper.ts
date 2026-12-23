@@ -1,4 +1,4 @@
-import { DoubleSide, LineBasicMaterial, MeshLambertMaterial } from "three";
+import { Color, DoubleSide, LineBasicMaterial, MeshLambertMaterial } from "three";
 import type { Building } from "./city/types.ts";
 
 export const DESK = "#e4dccb";
@@ -31,6 +31,8 @@ export function card(b: Building): { wall: string; roof: string } {
 // The offset pushes faces back a hair so ink lines drawn on their edges stay clean.
 const back = { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 };
 export const paper = new MeshLambertMaterial({ vertexColors: true, ...back });
+/** The same card in a room with its lamps lit, where no sun comes in. */
+export const indoors = new MeshLambertMaterial({ vertexColors: true, color: new Color().setScalar(1.45), ...back });
 export const glass = new MeshLambertMaterial({ color: "#cfe0d6", transparent: true, opacity: 0.55, side: DoubleSide, depthWrite: false });
 export const ink = new LineBasicMaterial({ color: INK, transparent: true, opacity: 0.62 });
 /** For detail that only shows close up. */

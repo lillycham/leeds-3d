@@ -36,4 +36,15 @@ export class Letters {
       x += g.wide * k;
     }
   }
+
+  /** Bends a line of words over an arch of radius r about the height z. It fills no more than `turn` radians. */
+  bend(to: Sheet, f: Frame, text: string, turn: number, size: number, r: number, z: number, d: number, c: Color, gap = 0.12) {
+    const gs = [...text].map((ch) => this.glyph(ch)), long = gs.reduce((s, g) => s + g.wide + gap, 0), k = Math.min(size, (turn * r) / long);
+    let x = (-long * k) / 2;
+    for (const g of gs) {
+      const p = g.tris.map(([s, y]) => { const a = (x + s * k) / r, h = r + (y - 0.33) * k; return at(f, h * Math.sin(a), z + h * Math.cos(a), d); });
+      for (let i = 0; i < p.length; i += 3) to.tri(p[i], p[i + 1], p[i + 2], c);
+      x += (g.wide + gap) * k;
+    }
+  }
 }

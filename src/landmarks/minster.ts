@@ -2,7 +2,7 @@
 // The plan and the heights come from the map and the lidar. The list entry gives the parts: nave and chancel of one length, tall aisles,
 // a tower in the middle of the north side with panelled walls, a Potts clock, two-light belfry windows, pierced battlements and
 // crocketed pinnacles, a low outer north aisle, a south transept and a shallow apse. The tower is 139 feet high (Wikipedia).
-// The stages of the tower, the windows and the buttresses follow photographs on Geograph (7808980, 6987585, 4620528, 7718347, 7996937).
+// The inside is in minsterhall.ts. The stages of the tower, the windows and the buttresses follow photographs on Geograph (7808980, 6987585, 4620528, 7718347, 7996937).
 // The railway of 1869 went through the graveyard on a bank, and the gravestones were laid on its slopes over their graves.
 // The clock is silent here: no source says how it strikes today.
 // Guessed: the tracery, the window of the south transept, the place of each gravestone, and the size of the memorial cross.
@@ -11,10 +11,11 @@ import type { Height } from "../city/ground.ts";
 import { distance } from "../city/line.ts";
 import { Sheet } from "../city/mesh.ts";
 import type { City, Poly, Pt } from "../city/types.ts";
-import { fineInk, ink, paper } from "../paper.ts";
+import { fineInk, indoors, ink, paper } from "../paper.ts";
 import { buttress, courses, hood, type Light, ogive, pinnacle, ribbon, tracery } from "./gothic.ts";
 import type { Landmark } from "./index.ts";
 import { at, block, clockHands, disc, face, type Frame, grow, oblong, outline, type P2, Path, run, sides, skin, turned, wall } from "./kit.ts";
+import { blinds, minsterHall, type Outside } from "./minsterhall.ts";
 import { at as rail } from "./railway.ts";
 
 type Wall = Frame & { w: number };
@@ -32,6 +33,9 @@ const col = {
   dial: new Color("#f2ecdd"), black: new Color("#4a4036"), grave: new Color("#cbc3ac"), moss: new Color("#bcb99c"), wall: new Color("#c4b48f"), iron: new Color("#5a5550"),
 };
 const glass = { trim: col.trim, pane: col.pane };
+/** The windows that can be seen from inside too. */
+let panes: Outside = [];
+function pane(f: Wall, o: Light, lights: number, transom?: number) { tracery(m, f, o, lights, glass, transom); panes.push({ f, o, lights, transom }); }
 let m = { card: new Sheet(), ink: new Sheet(), fine: new Sheet() }, base = 0;
 const w = (u0: number, v0: number, u1: number, v1: number): Wall => wall(p(u0, v0), p(u1, v1), base);
 
@@ -50,21 +54,28 @@ export function porchGone(city: City): Landmark {
 export function minster(city: City, height: Height): Landmark {
   city.buildings = city.buildings.filter((b) => !PARTS.includes(b.id));
   m = { card: new Sheet(), ink: new Sheet(), fine: new Sheet() };
-  base = height(...p(25, 5));
+  base = height(...p(25, 5)); panes = [];
   nave(); aisles(); transept(); apse(); lowParts();
-  const clocks = tower();
+  const clocks = tower(), room = minsterHall(p, base, TURN, APSE, panes);
+  blinds(m.card, p, base);
   yard(city, height); graves(city, height);
 
   const body = new Mesh(m.card.mesh(), paper);
   body.castShadow = body.receiveShadow = true;
   const detail = new LineSegments(m.fine.edges(), fineInk), spots = [new Vector3(p(25, 10)[0], base + 12, -p(25, 10)[1]), new Vector3(415, 4, 175)];
-  const solid = (u0: number, v0: number, u1: number, v1: number): Poly => [[p(u0, v0), p(u1, v0), p(u1, v1), p(u0, v1)]];
+  // The room is drawn only when someone could see in.
+  const inner = new Mesh(room.m.card.mesh(), indoors), close = new LineSegments(room.m.fine.edges(), fineInk), inside = new Group().add(inner, new LineSegments(room.m.ink.edges(), ink), close);
+  inner.castShadow = inner.receiveShadow = true;
+  // The church with the room cut out of it, open at the door of the tower.
+  const shell: Pt[] = [...([[0, SOUTH], [X0, SOUTH], [X0, ARM], [X1, ARM], [X1, SOUTH], [EAST, SOUTH]] as Pt[]).map(([u, v]) => p(u, v)), ...APSE, ...([[EAST, OUTER], [X1, OUTER], [X1, NORTH], [(X0 + X1) / 2 + 1.25, NORTH]] as Pt[]).map(([u, v]) => p(u, v)), ...room.bay, ...([[(X0 + X1) / 2 - 1.25, NORTH], [X0, NORTH], [X0, OUTER], [0, OUTER]] as Pt[]).map(([u, v]) => p(u, v))];
   return {
-    group: new Group().add(body, new LineSegments(m.ink.edges(), ink), detail, ...clocks.map((c) => c.group)), floors: [],
-    solids: [solid(0, SOUTH, EAST, AISLE), solid(X0, ARM, X1, SOUTH), solid(0, AISLE, X0, OUTER), solid(X1, AISLE, EAST, OUTER), solid(X0, AISLE, X1, NORTH), [APSE], ...BLOCKS.map((b): Poly => [b.poly])],
+    group: new Group().add(body, new LineSegments(m.ink.edges(), ink), detail, inside, ...clocks.map((c) => c.group)), floors: room.floors, pits: [room.bay], rooms: [{ name: "Leeds Minster", poly: room.bay }],
+    solids: [[shell], ...room.solids, ...BLOCKS.map((b): Poly => [b.poly])],
     update(camera: PerspectiveCamera, now: Date) {
       const reach = 75 / Math.tan((camera.fov * Math.PI) / 360);
       detail.visible = spots.some((s) => camera.position.distanceTo(s) < reach);
+      inside.visible = camera.position.distanceTo(spots[0]) < 90;
+      close.visible = camera.position.distanceTo(spots[0]) < 45;
       for (const c of clocks) c.set(now);
     },
   };
@@ -79,7 +90,7 @@ function parapet(f: Wall, z: number, tall = 0.7, d = 0) {
   outline(m.ink, f, [[-s, z + 0.16], [s, z + 0.16]], d + 0.125, false);
 }
 /** A base that stands out a little. */
-const plinth = (f: Wall, z = 0.9) => run(m.card, f, -f.w / 2, f.w / 2, [[0.2, -2], [0.2, z], [0, z + 0.25]], col.stone, m.ink, true);
+const plinth = (f: Wall, z = 0.9, s0 = -f.w / 2, s1 = f.w / 2) => run(m.card, f, s0, s1, [[0.2, -2], [0.2, z], [0, z + 0.25]], col.stone, m.ink, true);
 
 function slope(a: number[], b: number[], c: number[], d: number[], tint: Color) { m.card.tri(a, b, c, tint); m.card.tri(a, c, d, tint); for (const [x, y] of [[a, b], [c, d]]) m.ink.line(x, y); }
 const q = (u: number, v: number, z: number) => [...p(u, v), base + z];
@@ -89,7 +100,7 @@ function gable(f: Wall, eaves: number, ridge: number, win: Light, lights: number
   const s = f.w / 2, up = 0.75;
   face(m.card, f, [[-s, foot], [s, foot], [s, eaves + up], [0, ridge + up], [-s, eaves + up]], win.half ? [ogive(win, 7)] : [], 0, col.stone);
   face(m.card, f, [[-s, eaves - 0.6], [s, eaves - 0.6], [s, eaves + up], [0, ridge + up], [-s, eaves + up]], [], -0.45, col.stone, true);
-  if (win.half) { tracery(m, f, win, lights, glass, transom); hood(m, f, win, col.trim, 0.16, 7); }
+  if (win.half) { pane(f, win, lights, transom); hood(m, f, win, col.trim, 0.16, 7); }
   for (const sg of [-1, 1]) block(m.card, f, sg > 0 ? [[s + 0.1, eaves + up - 0.1], [s + 0.1, eaves + up + 0.2], [0, ridge + up + 0.24], [0, ridge + up]] : [[0, ridge + up], [0, ridge + up + 0.24], [-s - 0.1, eaves + up + 0.2], [-s - 0.1, eaves + up - 0.1]], -0.55, 0.15, col.trim, true);
   outline(m.ink, f, [[-s, eaves + up + 0.2], [0, ridge + up + 0.24], [s, eaves + up + 0.2]], 0.155, false);
   const on = (x: number) => at(f, x, 0, -0.2).slice(0, 2) as Pt;
@@ -100,10 +111,11 @@ function gable(f: Wall, eaves: number, ridge: number, win: Light, lights: number
 
 function nave() {
   const R = WIDE / 2;
-  for (const [u0, u1] of [[0.4, X0], [X1, EAST - 0.4]]) {
+  for (const [u0, u1] of [[0.05, X0], [X1, EAST - 0.05]]) {
     slope(q(u0, 0, EAVES), q(u1, 0, EAVES), q(u1, R, RIDGE), q(u0, R, RIDGE), col.slate);
     slope(q(u1, WIDE, EAVES), q(u0, WIDE, EAVES), q(u0, R, RIDGE), q(u1, R, RIDGE), col.slate);
-    for (const f of [w(u0, 0, u1, 0), w(u1, WIDE, u0, WIDE)]) { face(m.card, f, oblong(-f.w / 2, HIGH - 0.8, f.w / 2, EAVES), [], 0, col.stone); block(m.card, f, oblong(-f.w / 2, EAVES - 0.2, f.w / 2, EAVES + 0.1), 0, 0.22, col.trim); }
+    const a = u0 < 1 ? 0 : u0, b = u1 > 40 ? EAST : u1; // up to the gables
+    for (const f of [w(a, 0, b, 0), w(b, WIDE, a, WIDE)]) { face(m.card, f, oblong(-f.w / 2, HIGH - 0.8, f.w / 2, EAVES), [], 0, col.stone); block(m.card, f, oblong(-f.w / 2, EAVES - 0.2, f.w / 2, EAVES + 0.1), 0, 0.22, col.trim); }
   }
   slope(q(X0, 0, EAVES), q(X1, 0, EAVES), q(X1, R, RIDGE), q(X0, R, RIDGE), col.slate);
   slope(q(X1, WIDE, EAVES), q(X0, WIDE, EAVES), q(X0, R, RIDGE), q(X1, R, RIDGE), col.slate);
@@ -111,12 +123,13 @@ function nave() {
   const west = w(0, WIDE, 0, 0);
   gable(west, EAVES, RIDGE, { c: 0, half: 3.1, sill: 4.6, spring: 9.4, rise: 4.1 }, 6, 7.2);
   plinth(west);
-  tracery(m, { ...west, o: at(west, 0, 0, 0.42).slice(0, 2) as Pt }, { c: 0, half: 2.2, sill: 2.1, spring: 3.4, rise: 0 }, 6, glass);
+  const low: Light = { c: 0, half: 2.2, sill: 2.1, spring: 3.4, rise: 0 };
+  tracery(m, { ...west, o: at(west, 0, 0, 0.42).slice(0, 2) as Pt }, low, 6, glass); panes.push({ f: west, o: low, lights: 6 });
   block(m.card, west, oblong(-2.5, 1.6, -2.2, 3.8), 0, 0.42, col.trim); block(m.card, west, oblong(2.2, 1.6, 2.5, 3.8), 0, 0.42, col.trim);
   block(m.card, west, oblong(-2.5, 3.4, 2.5, 3.8), 0, 0.43, col.trim); block(m.card, west, oblong(-2.5, 1.6, 2.5, 2.1), 0, 0.43, col.trim);
   for (const s of [-WIDE / 2 + 0.55, WIDE / 2 - 0.55]) buttress(m, west, s, 0.5, [[1.3, 5], [0.9, 10], [0.5, 13]], col.stone);
   // The east gable stands over the apse.
-  gable(w(EAST, 0, EAST, WIDE), EAVES, RIDGE, { c: 0, half: 0, sill: 0, spring: 0, rise: 0 }, 1, undefined, 0);
+  gable(w(EAST, 0, EAST, WIDE), EAVES, RIDGE, { c: 0, half: 0, sill: 0, spring: 0, rise: 0 }, 1, undefined, 13.3);
 }
 
 function aisles() {
@@ -125,7 +138,7 @@ function aisles() {
   south.forEach((f, half) => {
     const n = 4, bay = f.w / n, wins = Array.from({ length: n }, (_, i): Light => ({ c: (i + 0.5) * bay - f.w / 2, half: Math.min(1.35, bay * 0.29), sill: 3.1, spring: 8.4, rise: 1.75 }));
     face(m.card, f, oblong(-f.w / 2, -2, f.w / 2, HIGH), wins.map((o) => ogive(o)), 0, col.stone);
-    for (const o of wins) { tracery(m, f, o, half === 1 && o.c < -f.w / 3 ? 2 : 3, glass, 5.6); hood(m, f, o, col.trim); }
+    for (const o of wins) { pane(f, o, half === 1 && o.c < -f.w / 3 ? 2 : 3, 5.6); hood(m, f, o, col.trim); }
     courses(m.fine, f, -f.w / 2, f.w / 2, 1.4, HIGH - 1, wins);
     for (let i = 0; i <= n; i++) if (!(half ? i === 0 : i === n)) { const s = i * bay - f.w / 2; buttress(m, f, i === 0 ? s + 0.45 : i === n ? s - 0.45 : s, 0.42, [[1.25, 3.6], [0.85, 7.6], [0.5, 10.6]], col.stone); }
     plinth(f); parapet(f, HIGH + 0.3);
@@ -134,7 +147,7 @@ function aisles() {
   for (const [u0, u1] of [[0, X0], [X1, EAST]]) {
     const f = w(u1, AISLE, u0, AISLE), n = 4, bay = f.w / n, wins = Array.from({ length: n }, (_, i): Light => ({ c: (i + 0.5) * bay - f.w / 2, half: 1.15, sill: 9.2, spring: 10.9, rise: 0 }));
     face(m.card, f, oblong(-f.w / 2, 7.4, f.w / 2, HIGH), wins.map((o) => ogive(o)), 0, col.stone);
-    for (const o of wins) { tracery(m, f, o, 3, glass); run(m.card, f, o.c - 1.35, o.c + 1.35, [[0, 11], [0.14, 11.08], [0.14, 11.2], [0, 11.24]], col.trim, m.ink); }
+    for (const o of wins) { pane(f, o, 3); run(m.card, f, o.c - 1.35, o.c + 1.35, [[0, 11], [0.14, 11.08], [0.14, 11.2], [0, 11.24]], col.trim, m.ink); }
     for (let i = 1; i < n; i++) buttress(m, f, i * bay - f.w / 2, 0.3, [[0.35, 11.2]], col.stone);
     courses(m.fine, f, -f.w / 2, f.w / 2, 8.8, HIGH - 0.8, wins);
     parapet(f, HIGH + 0.3);
@@ -160,7 +173,7 @@ function aisles() {
     const o: Light = high ? { c: 0, half: 1.1, sill: 3.4, spring: 8, rise: 1.6 } : { c: 0, half: 1.6, sill: 2, spring: 4.4, rise: 1.9 }, s = f.w / 2, top = high ? HIGH + 0.3 : LOW + 0.2;
     const shape: P2[] = high ? oblong(-s, -2, s, top) : [[-s, -2], [s, -2], [s, top], [0, top + 2.1], [-s, top]];
     face(m.card, f, shape, [ogive(o)], 0, col.stone);
-    tracery(m, f, o, high ? 2 : 4, glass, high ? 5.6 : undefined); hood(m, f, o, col.trim);
+    if (high) pane(f, o, 2, 5.6); else tracery(m, f, o, 4, glass); hood(m, f, o, col.trim);
     plinth(f); courses(m.fine, f, -s, s, 1.4, top - 0.9, [o]);
     if (high) { parapet(f, top); continue; }
     face(m.card, f, [[-s, LOW - 0.6], [s, LOW - 0.6], [s, top], [0, top + 2.1], [-s, top]], [], -0.4, col.stone, true);
@@ -181,7 +194,7 @@ function transept() {
   for (const f of [w(X0, SOUTH, X0, ARM), w(X1, ARM, X1, SOUTH)]) {
     const o: Light = { c: f.n[0] < 0 ? 0.2 : -0.2, half: 0.9, sill: 3.4, spring: 8.6, rise: 1.4 };
     face(m.card, f, oblong(-f.w / 2, -2, f.w / 2, CROSS), [ogive(o)], 0, col.stone);
-    tracery(m, f, o, 2, glass, 5.8); hood(m, f, o, col.trim); plinth(f);
+    pane(f, o, 2, 5.8); hood(m, f, o, col.trim); plinth(f);
     courses(m.fine, f, -f.w / 2, f.w / 2, 1.4, CROSS - 1, [o]);
   }
   for (const f of [w(X0, 0, X0, SOUTH), w(X1, SOUTH, X1, 0), w(X0, AISLE, X0, WIDE), w(X1, WIDE, X1, AISLE)]) face(m.card, f, oblong(-f.w / 2, HIGH - 0.6, f.w / 2, CROSS), [], 0, col.stone);
@@ -200,14 +213,15 @@ function transept() {
 }
 
 /** A pointed door in a deep frame of mouldings. */
-function doorway(f: Frame, o: Light) {
+function doorway(f: Frame, o: Light, open = false) {
   const hole = ogive(o);
+  hood(m, f, { ...o, half: o.half + 0.12, rise: o.rise + 0.15 }, col.trim, 0.2);
+  outline(m.ink, f, hole, 0.008);
+  if (open) return; // the room has the lining and the doors
   sides(m.card, f, hole, -0.55, 0, col.trim, true);
   face(m.card, f, hole, [], -0.55, col.door);
-  outline(m.ink, f, hole, 0.008);
   m.ink.line(at(f, o.c, o.sill, -0.54), at(f, o.c, o.spring + o.rise, -0.54));
   for (const z of [o.sill + 0.6, o.spring - 0.2]) for (const sg of [-1, 1]) ribbon(m.card, f, [[o.c + sg * 0.1, z], [o.c + sg * (o.half - 0.1), z]], 0.05, -0.53, col.black);
-  hood(m, f, { ...o, half: o.half + 0.12, rise: o.rise + 0.15 }, col.trim, 0.2);
 }
 
 /** The outline of the apse, without the wall that it shares with the chancel. */
@@ -216,7 +230,7 @@ function apse() {
   for (let i = 0; i < 3; i++) {
     const f = wall(APSE[i], APSE[i + 1], base), mid = i === 1, o: Light = mid ? { c: 0, half: 1.9, sill: 6.2, spring: 10.2, rise: 2.2 } : { c: 0, half: 1.05, sill: 7.6, spring: 10.4, rise: 1.5 };
     face(m.card, f, oblong(-f.w / 2, -2, f.w / 2, 14.2), [ogive(o)], 0, col.stone);
-    tracery(m, f, o, mid ? 5 : 2, glass, mid ? undefined : 9); hood(m, f, o, col.trim); courses(m.fine, f, -f.w / 2, f.w / 2, 5.8, 13, [o]);
+    pane(f, o, mid ? 5 : 2, mid ? undefined : 9); hood(m, f, o, col.trim); courses(m.fine, f, -f.w / 2, f.w / 2, 5.8, 13, [o]);
     parapet(f, 14.4);
   }
   m.card.cap([APSE], base + 13.8, col.lead);
@@ -250,8 +264,8 @@ function tower() {
     const holes = [...(i === 2 ? [door, great] : [side]), ...bells], from = i ? -2 : CROSS - 1;
     face(m.card, f, oblong(-s, from, s, 35), holes.filter((o) => i || o.sill > CROSS).map((o) => ogive(o)), 0, col.stone);
     if (i === 2) {
-      doorway(f, door);
-      tracery(m, f, great, 4, glass, 9.4); hood(m, f, great, col.trim, 0.2);
+      doorway(f, door, true);
+      pane(f, great, 4, 9.4); hood(m, f, great, col.trim, 0.2);
       // A steep gable over the window ends in a finial.
       ribbon(m.card, f, [[-1.9, 11.6], [-0.5, 13.3], [0, 15], [0.5, 13.3], [1.9, 11.6]], 0.11, 0.1, col.trim);
       pinnacle(m, at(f, 0, 0, 0.1).slice(0, 2) as Pt, base + 14.6, 0.14, 1.5, TURN, col.trim);
@@ -281,7 +295,7 @@ function tower() {
       pinnacle(m, at(f, c, 0, 0.25).slice(0, 2) as Pt, base + 33, 0.16, 2.4, TURN, col.trim);
       if (i) panels({ ...f, o: at(f, c, 0, 0.7).slice(0, 2) as Pt }, 16, 23, B / 2 - 0.25, 2);
     }
-    if (i) plinth(f);
+    if (i === 2) { plinth(f, 0.9, -s, -1.45); plinth(f, 0.9, 1.45, s); } else if (i) plinth(f);
   });
   for (const z of [13.9, 19.6, 24]) band([[0, z], [0.18, z + 0.12], [0.18, z + 0.3], [0, z + 0.42]], [1, 2]);
   band([[0, 34.2], [0.5, 34.6], [0.5, 34.95], [-0.3, 35.05]], [1, 2]);
