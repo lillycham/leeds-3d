@@ -85,5 +85,14 @@
   "1358519154": {"at":"98-101 Kirkgate (First White Cloth Hall)","street":"Kirkgate","levels":3,"tint":"#bd907d","material":"brick","windows":"sash","bays":4,"source":"https://commons.wikimedia.org/wiki/File:Kirkgate,_Leeds_(5th_May_2022)_002.jpg"},
   "203475415": {"at":"8 City Walk (Lateral)","street":"Sweet Street","levels":5,"tint":"#d6bf97","material":"brick","windows":"strip","source":"https://www.geograph.org.uk/photo/6871372"},
   "203560467": {"at":"1 City Walk","street":"City Walk","levels":6,"tint":"#b4b9b8","material":"render","windows":"strip","source":"https://www.caunton.co.uk/project.aspx?id=130&sector="},
-  "203560472": {"at":"2 City Walk","street":"City Walk","levels":6,"tint":"#b4b9b8","material":"render","windows":"strip","source":"https://www.caunton.co.uk/project.aspx?id=130&sector="}
+  "203560472": {"at":"2 City Walk","street":"City Walk","levels":6,"tint":"#b4b9b8","material":"render","windows":"strip","source":"https://www.caunton.co.uk/project.aspx?id=130&sector="},
+  "1510208996": {"at":"Merrion Centre (nightclub)","street":"Merrion Street","levels":2,"tint":"#b08d7c","material":"brick","windows":"blank","source":"https://www.merrioncentre.co.uk/history"},
+  "1510208995": {"at":"Merrion Centre (Merrion Street)","street":"Merrion Street","levels":3,"tint":"#e6dfce","material":"render","windows":"strip","source":"https://www.merrioncentre.co.uk/history"},
+  "1510208991": {"at":"Merrion Centre (Wade Lane corner)","street":"Merrion Street","levels":4,"tint":"#e6dfce","material":"render","windows":"strip","source":"https://www.merrioncentre.co.uk/history"},
+  "1510208984": {"at":"Town Centre House","street":"Woodhouse Lane","levels":8,"tint":"#dcc79d","material":"stone","windows":"wide","source":"https://www.merrioncentre.co.uk/history"},
+  "1510208983": {"at":"Town Centre House (corner)","street":"Woodhouse Lane","levels":7,"tint":"#b7bfc0","material":"render","windows":"strip","source":"https://www.merrioncentre.co.uk/history"},
+  "1510208999": {"at":"Merrion Centre (supermarket)","street":"Woodhouse Lane","levels":3,"tint":"#d3d1c8","material":"render","windows":"blank","source":"https://www.merrioncentre.co.uk/history"},
+  "676684420": {"at":"ibis Styles","street":"Wade Lane","levels":7,"tint":"#c08066","material":"brick","windows":"wide","source":"https://www.merrioncentre.co.uk/history"},
+  "1510208992": {"at":"Merrion Centre (shops on Merrion Street)","street":"Merrion Street","levels":2,"tint":"#dcd8cc","material":"render","windows":"strip","source":"https://www.merrioncentre.co.uk/history"},
+  "1510208994": {"at":"Merrion Centre (shops on Merrion Street)","street":"Merrion Street","levels":2,"tint":"#dcd8cc","material":"render","windows":"strip","source":"https://www.merrioncentre.co.uk/history"}
 }

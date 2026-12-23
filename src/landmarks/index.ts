@@ -41,6 +41,7 @@ import { river } from "./river.ts";
 import { riverBridges } from "./riverbridges.ts";
 import { trinity } from "./trinity.ts";
 import { vaults } from "./vaults.ts";
+import { merrion } from "./merrion.ts";
 import { clayton } from "./clayton.ts";
 import { velocity } from "./velocity.ts";
 import { wharfChambers } from "./wharf.ts";
@@ -110,7 +111,7 @@ const MORE: Record<string, Maker[]> = {
   sw: [river, platforms, vaults, southEntrance],
   nw: [townHall, library, gallery, civicHall, square, museum, cathedral],
   e: [minster, playhouse, quarryHouse, stPeters, ballet, busStation, soyo],
-  n: [grand, stJohns, arena],
+  n: [grand, stJohns, arena, merrion],
   s: [river, calls, riverBridges(["Leeds Bridge", "Centenary Bridge"]), bridgeHouse],
   se: [porchGone, river, riverBridges(["Crown Point Bridge"]), armouries],
 };

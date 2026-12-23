@@ -4,7 +4,7 @@ import { BBOX } from "./area.ts";
 import { area, inPoly, meet, minus, rect, ringArea, strokes, trim, union, widen, type Poly, type Pt, type Ring } from "./geom.ts";
 import { fitRoof, sample } from "./heights.ts";
 import { align, raster } from "./lidar.ts";
-import { CHANGED, FRONT_HEIGHTS, HEIGHTS } from "./overrides.ts";
+import { CHANGED, FRONT_HEIGHTS, HALLS, HEIGHTS } from "./overrides.ts";
 import { toGrid } from "./project.ts";
 import { ARCADES, STREET_WIDTH, YARD_WIDTH } from "./streets.ts";
 import { ATRIUM, TO_BRIGGATE } from "../src/landmarks/atrium.ts";
@@ -218,7 +218,8 @@ const buildings: Building[] = kept.map((k) => {
   const guess = HEIGHTS[k.id] ?? (t.building === "hut" ? 2.6 : k.area < 40 ? 4 : 11 + seed * 5);
   const said = tagged ?? (levels ? levels * 3.6 + 0.8 : undefined);
   let h = said ?? guess, src: Building["src"] = tagged ? "tag" : levels ? "levels" : "guess", roof: Roof = { kind: "flat" };
-  const polys = minus(k.polys, t.name === "Trinity Leeds" ? [...arcadeCut, [ATRIUM]] : arcadeCut);
+  const halls = HALLS.filter((x) => x.of.includes(k.id) && !x.under).map((x) => [x.ring]), cut = minus(k.polys, [...arcadeCut, ...(t.name === "Trinity Leeds" ? [[ATRIUM]] : []), ...halls]);
+  const polys = halls.length ? cut.filter((p) => area([p]) > 4) : cut;
   const fixed = FRONT_HEIGHTS[k.id], front = fronts[k.id];
   if (fixed) {
     h = fixed.h; src = "guess";
@@ -234,7 +235,7 @@ const buildings: Building[] = kept.map((k) => {
       src = "lidar";
     }
   }
-  const low = minus(polys, yardCut);
+  const low = minus(polys, [...yardCut, ...HALLS.filter((x) => x.of.includes(k.id) && x.under).map((x) => [x.ring])]);
   return {
     id: k.id, name: t.name, polys: tidy(polys),
     low: Math.abs(area(low) - area(polys)) > 1 ? tidy(low) : undefined,
