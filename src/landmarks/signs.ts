@@ -10,7 +10,7 @@ import { paper } from "../paper.ts";
 import { at, face, type Frame, oblong } from "./kit.ts";
 
 /** A place for a name: `room` is how wide it can be, `z` its middle, `d` how far it stands out. */
-export type Place = { f: Frame; room: number; size: number; z: number; d: number; color: Color; /** A board behind the name, as high as this. */ board?: { h: number; color: Color }; /** How far a curved front bulges, at a distance s along it. */ bow?: (s: number) => number; /** Worked out from the map if it is not given. */ street?: string };
+export type Place = { f: Frame; room: number; size: number; z: number; d: number; color: Color; /** A board behind the name, as high as this. */ board?: { h: number; color: Color }; /** How far a curved front bulges, at a distance s along it. */ bow?: (s: number) => number; /** Worked out from the map if it is not given. */ street?: string; /** The name to put here, where a better list than the map is known. An empty one keeps the place free. */ name?: string };
 export type Sign = Place & { at: Pt; shop?: Shop };
 
 /** Gilt that still shows in the shade of a balcony. */
@@ -39,11 +39,16 @@ export class Signs {
   /** Gives out the places and cuts the names. */
   mesh(): Mesh {
     const far = (sign: Sign, shop?: Shop) => (shop ? Math.hypot(sign.at[0] - shop.at[0], sign.at[1] - shop.at[1]) : 0);
-    const pairs = this.city.shops.filter((s) => !s.stall && !s.area).flatMap((shop) => {
+    const done = new Set<Shop>(), plain = (n: string) => n.toLowerCase().replace(/[^a-z0-9]/g, "");
+    // Places with a name of their own take the shop of that name from the map, if it is near.
+    for (const sign of this.all) if (sign.name) {
+      const same = this.city.shops.filter((s) => plain(s.name) === plain(sign.name!) && far(sign, s) < 60).sort((a, b) => far(sign, a) - far(sign, b))[0];
+      sign.shop = same ?? { name: sign.name, at: sign.at, kind: "shop" }; done.add(sign.shop);
+    }
+    const open = this.all.filter((s) => s.name === undefined), pairs = this.city.shops.filter((s) => !s.stall && !s.area && !done.has(s)).flatMap((shop) => {
       const reach = this.home.some((p) => inRing(...shop.at, p[0])) ? this.reach : 8;
-      return this.all.map((sign) => ({ shop, sign, d: far(sign, shop) })).filter(({ sign, d }) => d < reach && (!this.streets || !shop.street || shop.street === sign.street));
+      return open.map((sign) => ({ shop, sign, d: far(sign, shop) })).filter(({ sign, d }) => d < reach && (!this.streets || !shop.street || shop.street === sign.street));
     }).sort((p, q) => p.d - q.d);
-    const done = new Set<Shop>();
     for (const { shop, sign, d } of pairs) {
       if (done.has(shop) || sign.shop) continue;
       done.add(shop);
@@ -53,7 +58,7 @@ export class Signs {
     // The last shops in a full row are left with whatever is free. Swaps put the row back in order.
     for (let again = true; again; ) {
       again = false;
-      for (const p of this.all) for (const q of this.all) {
+      for (const p of open) for (const q of open) {
         if (!p.shop || p.street !== q.street || far(p, q.shop) ** 2 + far(q, p.shop) ** 2 > far(p, p.shop) ** 2 + far(q, q.shop) ** 2 - 0.01) continue;
         [p.shop, q.shop] = [q.shop, p.shop];
         again = true;
@@ -63,7 +68,7 @@ export class Signs {
     for (const s of this.all) {
       if (!s.shop) continue;
       if (s.board) face(sheet, s.f, oblong(-s.room / 2, s.z - s.board.h / 2, s.room / 2, s.z + s.board.h / 2), [], s.d - 0.012, s.board.color);
-      letters.write(sheet, s.f, s.shop.name, s.room - (s.board ? 0.2 : 0), s.size, s.z, s.d, s.color, s.bow);
+      letters.write(sheet, s.f, s.name || s.shop.name, s.room - (s.board ? 0.2 : 0), s.size, s.z, s.d, s.color, s.bow);
     }
     const mesh = new Mesh(sheet.mesh(), paper);
     mesh.receiveShadow = true;

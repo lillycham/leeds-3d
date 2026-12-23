@@ -29,7 +29,8 @@ test("the Merrion Centre can be walked: from Merrion Street to the far end, to e
     walk("square to Woodhouse Lane", 31, [[-207, 495.6], [-216, 495], [-233, 490.6], [-246, 486.6], [-256, 483.4]]),
     walk("round the coffee shop", 31, [[-207, 497], [-205, 504], [-207.5, 510], [-214, 511.5], [-214.6, 505.5], [-210.5, 501]]),
     walk("mall to Wade Lane", 31, [[-186.4, 431], [-187, 414], [-165, 413.9], [-144.5, 413.9]]),
-    walk("up from the mall, along the balcony, and down to the square", 31, [...[20, 31.5].map((s) => P(s, D - 4.35)), P(31.5, D - 1.6), P(55, D - 1.7), P(68.6, D - 1.7)]),
+    walk("up from the mall, along the balcony, and down to the square", 31, [...[20, 31.5].map((s) => P(s, D - 4.35)), P(31.5, D - 1.6), P(55, D - 1), P(68.6, D - 1)]),
+    walk("down by the escalator", 35.2, [P(31.5, D - 1.6), P(55, D - 2.4), P(68.8, D - 2.4)]),
     walk("along the balcony and across the south end", 35.2, [P(31.5, D - 1.6), P(6, D - 1.6), P(1.4, D - 2), P(1.4, 1)], 35.2),
   ].filter(Boolean), []);
 });
@@ -48,5 +49,5 @@ test("nobody in the mall can see the back of a wall", () => {
 
 test("the shops of the mall have their names up", () => {
   const names = made.flatMap((l) => l.signs ?? []).map((s) => s.shop?.name);
-  for (const n of ["Iceland", "Superdrug", "Blue Rinse", "Rude Studios", "Starbucks"]) assert.ok(names.includes(n), n);
+  for (const n of ["Home Bargains", "Iceland", "Superdrug", "Blue Rinse", "Rude Studios", "Greggs", "Starbucks", "PureGym"]) assert.ok(names.includes(n), n);
 });

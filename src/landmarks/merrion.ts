@@ -6,7 +6,7 @@
 // the balcony is on the side of Wade House, with stairs from the mall and from the square. The lidar shows the raised roof of the square. A photograph of the supermarket
 // shows its white front, the high windows, the roof of white trusses, and the coffee shop. The mapped path runs along the west edge of the mall, which is an aisle here.
 // Guessed: the size of the shops, the exact place of the stairs, the ceilings of the ways out, the number of windows, and the walls that face the yards.
-// The escalator beside the stairs from the square is left out.
+// The names of the shops inside, and their order, are those on the plan in December 2026. Outside, the names come from the map, with a few that it does not have.
 import { Color, Group, Mesh } from "three";
 import type { Font } from "three/addons/loaders/FontLoader.js";
 import type { Height } from "../city/ground.ts";
@@ -44,6 +44,13 @@ const SQUARE: Pt[] = [[-221.66, 499.15], [-200.6, 492.85], [-195.3, 512.35], [-2
 const NORTH: Pt[] = [[-201.5, 514.21], [-195.3, 512.35], [-196.15, 519.9], [-184.4, 559], [-190.3, 559], [-201.65, 520]];
 const LANE: Pt[] = [[-233.95, 486.94], [-218.3, 491.88], [-213.69, 493.24], [-213.9, 496.83], [-221.66, 499.15], [-234.1, 494.2]];
 
+/** Shops in the order of the walls: the west side of the mall from the south, the east side from the north, and both sides of the way to Merrion Way. */
+const WEST_SIDE = [["H&T Pawnbrokers"], ["Ryman"], ["Iceland", "", "Three", "", "Direct Discount"], ["Superdrug", "", "Holland & Barrett"]];
+const EAST_SIDE = ["Leeds Hospitals Charity Shop", "eurochange", "Brows.", "Hays Travel", "Rude Studios", "Blue Rinse", "", "The Mini Mall", ""];
+const WAY_EAST = ["Costa", "EATiME", "Teisha's", "British Heart Foundation", "24 Laundromat", "Heron Foods"], WAY_WEST = ["", "Cards Direct", "Meet Fresh", "Vape & Juice Bar", "JR's Barbershop", "Little Lotus"];
+/** Shops on Merrion Way that the map does not have. */
+const NEW: [string, Pt][] = [["Lano Noodles", [-200, 567]], ["La Fiesta", [-120, 539]], ["PureGym", [-79, 522]]];
+
 let m = sheets(), panes = new Sheet();
 const flatPt = (f: Frame, s: number, d = 0) => at(f, s, 0, d).slice(0, 2) as Pt;
 
@@ -58,6 +65,7 @@ export function merrion(city: City, height: Height, font: Font): Landmark {
   for (const id of [CLUB, SOUTH]) { const b = find(id); if (b.low) b.low = b.low.filter((p) => Math.abs(area(p[0])) > 12); }
 
   // Set in by a hair, so that no wall lies on the wall of a neighbour.
+  for (const [name, at] of NEW) if (!city.shops.some((s) => s.name === name)) city.shops.push({ name, at, kind: "shop" });
   wade(grow(plainer(ring(WADE)), -0.06), low); house(ring(HOUSE), low, street); solids.push([ring(WADE)], [ring(HOUSE)], [ring(PARK)]);
   const park = find(PARK);
   carPark(grow(plainer(ring(PARK)), -0.05), park.roof.kind === "stepped" ? park.roof.layers[0].polys.map((p) => grow(plainer(p[0]), -0.08)) : [ring(PARK)], low, street);
@@ -154,20 +162,21 @@ function carPark(outer: Pt[], upper: Pt[][], low: (f: Wall) => number, signs: Si
 
 /** A place for the name of a shop, on a board. */
 let turn = 0;
-function place(signs: Signs, f: Frame, s: number, room: number, z: number, h: number, d = 0.03) {
-  const color = BOARDS[turn++ % BOARDS.length];
-  signs.add({ f: { ...f, o: flatPt(f, s) }, room, size: h * 0.62, z, d: d + 0.02, color: on(color), board: { h, color } });
+function place(signs: Signs, f: Frame, s: number, room: number, z: number, h: number, d = 0.03, name?: string, color = BOARDS[turn++ % BOARDS.length]) {
+  signs.add({ f: { ...f, o: flatPt(f, s) }, room, size: h * 0.62, z, d: d + 0.02, color: on(color), board: { h, color }, name });
 }
 
 /** Shops along a wall: glass on a low plinth, a door, and a board. */
-function shops(f: Wall, height: Height, signs: Signs, tall: number | { ceiling: number }, from = -f.w / 2, to = f.w / 2) {
+function shops(f: Wall, height: Height, signs: Signs, tall: number | { ceiling: number }, names: string[]) {
+  const from = -f.w / 2, to = f.w / 2;
   const n = Math.max(1, Math.round((to - from) / 6.4)), w = (to - from) / n;
-  for (const s of parts(from, to, n)) {
+  if (names.length !== n) throw new Error(`${n} shops, but ${names.length} names: ${names}`);
+  for (const [i, s] of parts(from, to, n).entries()) {
     const z = Math.min(...[-1, 0, 1].map((k) => height(...flatPt(f, s + (k * w) / 2, 0.3)))), hi = Math.max(...[-1, 0, 1].map((k) => height(...flatPt(f, s + (k * w) / 2, 0.3)))), top = typeof tall === "number" ? tall : Math.min(hi + 3.3, tall.ceiling), r = oblong(s - w / 2 + 0.15, hi + 0.35, s + w / 2 - 0.15, top - 0.8);
     face(m.card, f, oblong(s - w / 2, z - 0.4, s + w / 2, typeof tall === "number" ? top : tall.ceiling), [], 0.03, col.white);
     face(m.card, f, r, [], 0.045, col.glass); outline(m.ink, f, r, 0.05); grid(m, f, s - w / 2 + 0.15, hi + 0.35, s + w / 2 - 0.15, top - 0.8, 4, 1, 0.052);
     const door = oblong(s - 0.95, z - 0.1, s + 0.95, top - 0.8); face(m.card, f, door, [], 0.055, col.dark); outline(m.ink, f, door, 0.06); m.ink.line(at(f, s, hi, 0.06), at(f, s, top - 0.8, 0.06));
-    place(signs, f, s, w - 0.3, top - 0.4, 0.62, 0.05);
+    place(signs, f, s, w - 0.3, top - 0.4, 0.62, 0.05, names[i]);
   }
 }
 
@@ -177,8 +186,8 @@ function mall(height: Height, floors: Floor[], rails: Cut[], solids: Poly[], sig
   // s runs north from the south end, d east from the west side.
   const P = (s: number, d: number): Pt => flatPt(f, s - L / 2, d), rect = (s0: number, s1: number, d0: number, d1: number): Pt[] => [P(s0, d0), P(s0, d1), P(s1, d1), P(s1, d0)];
   flags(m, [[-190.9, 426.2], EAST[1], EAST[0], [-209.08, 482], [-212.03, 483.29], AISLE[3], AISLE[2], AISLE[1]], height, col.floor, 2, 0.05);
-  for (let i = 0; i < AISLE.length - 1; i++) shops(wall(AISLE[i], AISLE[i + 1], 0), height, signs, 34.1);
-  shops(e, height, signs, 34.1);
+  for (let i = 0; i < AISLE.length - 1; i++) shops(wall(AISLE[i], AISLE[i + 1], 0), height, signs, 34.1, WEST_SIDE[i]);
+  shops(e, height, signs, 34.1, EAST_SIDE);
   // Upper shops, set on the walls above the balconies.
   for (const g of [f, e]) {
     const w = g.w / 2;
@@ -190,20 +199,21 @@ function mall(height: Height, floors: Floor[], rails: Cut[], solids: Poly[], sig
     box(m.card, g, -w, 36.4, w, EAVES, -0.3, -0.05, col.white); box(m.card, g, -w, EAVES, w, EAVES + 0.2, -0.35, 0.35, col.steel);
   }
   // The balcony, a landing for the stairs, and a deck across the south end.
-  const B0 = 30, B1 = 32.8, S0 = 0.3, S1 = L - 0.6, X1 = 2.6, mid = E2 - 1.25, half = 1.1, up = D - 1.7;
+  const B0 = 30, B1 = 32.8, S0 = 0.3, S1 = L - 0.6, X1 = 2.6, mid = E2 - 1.25, half = 1.1;
   const decks = [rect(S0, S1, E2, D - 0.25), rect(B0, B1, E2 - 2.5, E2), rect(S0, X1, 0.25, E2)];
   decks.forEach((r, i) => { floors.push({ poly: [r], z: UPPER, apart: true }); slab(m, r, UPPER - 0.3 - i * 0.01, UPPER - i * 0.004, { top: col.deck, edge: col.red, under: col.white }); });
   const guard = (a: Pt, b: Pt) => { const g = wall(a, b, UPPER), w = g.w / 2; balustrade(m, g, -w, w); rails.push([flatPt(g, -w, -0.07), flatPt(g, w, -0.07), UPPER]); };
   // The deck is on the left of each of these.
   guard(P(B0, E2), P(X1, E2)); guard(P(S1, E2), P(B1, E2)); guard(P(X1, E2), P(X1, 0.25)); guard(P(S0, 0.25), P(S0, D - 0.25));
   guard(P(B1, E2), P(B1, E2 - 2.5)); guard(P(B1, E2 - 2.5), P(B0, E2 - 2.5)); guard(P(B0, mid + half), P(B0, E2));
-  guard(P(S1, up - half), P(S1, E2)); guard(P(S1, D - 0.25), P(S1, up + half));
-  for (const [foot, head] of [[P(B0 - 9, mid), P(B0 - 0.01, mid)], [P(S1 + 9, up), P(S1 + 0.01, up)]] as const) {
+  // One flight from the mall. From the square, stairs and an escalator side by side.
+  for (const [foot, head, half, moves] of [[P(B0 - 9, mid), P(B0 - 0.01, mid), 1.1, false], [P(S1 + 9, D - 1), P(S1 + 0.01, D - 1), 0.7, false], [P(S1 + 9, D - 2.4), P(S1 + 0.01, D - 2.4), 0.65, true]] as const) {
     const z0 = height(...foot) + 0.05;
     // A trim along each side covers the ends of the steps.
     const g = wall(foot, head, 0), off = (o: number) => [flatPt(g, -g.w / 2, o), flatPt(g, g.w / 2, o)] as const, [r0, r1] = off(half), [l0, l1] = off(-half);
     for (const [t, rise] of [[wall(r0, r1, 0), 1], [wall(l1, l0, 0), -1]] as const) { const w = t.w / 2, y0 = rise > 0 ? z0 : UPPER, y1 = rise > 0 ? UPPER : z0; block(m.card, t, [[-w, y0 - 0.05], [w, y1 - 0.05], [w, y1 + 0.2], [-w, y0 + 0.2]], 0.005, 0.03, col.steel, true); }
-    floors.push(flight(m, rails, { a: foot, b: head, w: half * 2, z0, z1: UPPER, foot: z0 - 0.8, floor: Math.max(...[0, 0.25, 0.5, 0.75, 1].map((k) => height(foot[0] + (head[0] - foot[0]) * k, foot[1] + (head[1] - foot[1]) * k))) + 0.05, colors: { tread: col.deck, side: col.steel } }));
+    floors.push(flight(m, rails, { a: foot, b: head, w: half * 2, z0, z1: UPPER, foot: z0 - 0.8, floor: Math.max(...[0, 0.25, 0.5, 0.75, 1].map((k) => height(foot[0] + (head[0] - foot[0]) * k, foot[1] + (head[1] - foot[1]) * k))) + 0.05, colors: { tread: moves ? col.dark : col.deck, side: col.steel } }));
+    if (moves) escalator(foot, head, half, z0);
   }
   // Yellow columns, along both edges.
   for (const d of [0.45, E2 + 0.35]) for (let s = 6.4; s < L - 2; s += 7.4) { const p = P(s, d), z = height(...p); turned(m.card, p, z - 0.1, [[0.24, 0], [0.24, (d < 1 ? 34.04 : UPPER - 0.3) - z + 0.1]], col.yellow, 10); solids.push(post(p, 0.24)); }
@@ -227,12 +237,24 @@ function mall(height: Height, floors: Floor[], rails: Cut[], solids: Poly[], sig
   }
 }
 
+/** What makes a flight an escalator: black handrails that turn over at both ends, yellow lines on the steps, and steel plates to step on and off. */
+function escalator(foot: Pt, head: Pt, half: number, z0: number) {
+  const f = wall(foot, head, 0), w = f.w / 2, n = Math.round((UPPER - z0) / 0.17);
+  for (const o of [-half + 0.07, half - 0.07]) {
+    const p = (s: number, z: number) => at(f, s, z, o), line = [p(-w - 0.45, z0 + 0.55), p(-w - 0.5, z0 + 0.85), p(-w - 0.3, z0 + 1.08), p(-w, z0 + 1.15), p(w, UPPER + 1.15), p(w + 0.3, UPPER + 1.15), p(w + 0.5, UPPER + 0.95), p(w + 0.45, UPPER + 0.6)];
+    for (let i = 1; i < line.length; i++) bar(m.card, line[i - 1], line[i], 0.05, col.dark);
+  }
+  for (let i = 0; i < n; i++) { const s = -w + (f.w * i) / n, z = z0 + ((UPPER - z0) * (i + 1)) / n; for (const o of [-1, 1]) box(m.card, { ...f, o: flatPt(f, s + 0.03, o * (half - 0.16)), t: [-f.n[0], -f.n[1]], n: f.t }, -0.05, z - 0.008, 0.05, z + 0.004, -0.02, 0.1, col.yellow); }
+  const on = (s: number, o: number): Pt => flatPt(f, s, o), plate = (s0: number, s1: number, z: number) => { const r = [on(s0, half), on(s1, half), on(s1, -half), on(s0, -half)]; m.card.cap([r], z, col.steel); m.fine.line([...r[0], z + 0.004], [...r[3], z + 0.004]); };
+  plate(-w - 0.9, -w - 0.01, z0 + 0.03); plate(w + 0.02, w + 0.8, UPPER + 0.02);
+}
+
 /** The two ends of the hall: shops on both sides, white walls over them, and a ceiling with lights. */
 function ends(height: Height, signs: Signs) {
   // Each wall runs with its building on the left, so against the outline.
-  const side = (a: Pt, b: Pt, ceiling: number, plain = false) => {
+  const side = (a: Pt, b: Pt, ceiling: number, names?: string[]) => {
     const f = wall(b, a, 0), w = f.w / 2;
-    if (!plain && f.w > 4) return shops(f, height, signs, { ceiling });
+    if (names) return shops(f, height, signs, { ceiling }, names);
     face(m.card, f, oblong(-w, Math.min(height(...a), height(...b)) - 0.6, w, ceiling), [], 0.03, col.white);
   };
   const lid = (ring: Pt[], z: number, top: number) => { m.card.cap([ring], z, col.white, true); m.card.cap([grow(ring, 0.1)], top, col.roof); };
@@ -241,8 +263,8 @@ function ends(height: Height, signs: Signs) {
   const HIGH = 38.9, [f0, f1, f2, f3] = FRONT, on = (a: Pt, b: Pt, y: number): Pt => [a[0] + ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]), y];
   flags(m, FRONT, height, col.floor, 2, 0.05);
   // On the east there is a way out to Wade Lane, on the west the aisle comes in.
-  side(f1, on(f1, f2, WADE_LANE[0]), HIGH, true); side(on(f1, f2, WADE_LANE[1]), f2, HIGH);
-  side(on(f3, f0, 418.4), f0, HIGH);
+  side(f1, on(f1, f2, WADE_LANE[0]), HIGH); side(on(f1, f2, WADE_LANE[1]), f2, HIGH, ["", "K-pop Korner"]);
+  side(on(f3, f0, 418.4), f0, HIGH, ["St Gemma's Hospice"]);
   for (const [a, b, z] of [[on(f1, f2, WADE_LANE[0]), on(f1, f2, WADE_LANE[1]), 34.4], [f3, on(f3, f0, 418.4), 34.1]] as [Pt, Pt, number][]) { const f = wall(b, a, 0); box(m.card, f, -f.w / 2, z, f.w / 2, HIGH, -0.02, 0.03, col.white); }
   lid(FRONT, HIGH, HIGH + 0.7);
   { const f = wall(f0, f1, 0); box(m.card, f, -f.w / 2, 34.6, f.w / 2, HIGH + 0.76, -0.25, 0.05, col.white); m.ink.line(at(f, -f.w / 2, 34.6, 0.055), at(f, f.w / 2, 34.6, 0.055)); }
@@ -250,9 +272,9 @@ function ends(height: Height, signs: Signs) {
 
   const NORTHERN = 37.3, LINKED = 39.3, WESTERN = 36.4;
   for (const r of [LINK, NORTH, LANE]) flags(m, r, height, col.floor, 2, 0.05);
-  for (const i of [1, 2, 5, 6, 7]) side(LINK[i], LINK[i + 1], LINKED, i < 3);
-  for (const i of [1, 2, 4, 5]) side(NORTH[i], NORTH[(i + 1) % 6], NORTHERN);
-  for (const i of [0, 1, 4]) side(LANE[i], LANE[i + 1], WESTERN);
+  for (const i of [1, 2, 5, 6, 7]) side(LINK[i], LINK[i + 1], LINKED, i === 6 ? ["Greggs"] : undefined);
+  side(NORTH[1], NORTH[2], NORTHERN, [""]); side(NORTH[2], NORTH[3], NORTHERN, WAY_EAST); side(NORTH[4], NORTH[5], NORTHERN, WAY_WEST); side(NORTH[5], NORTH[0], NORTHERN, [""]);
+  side(LANE[0], LANE[1], WESTERN, ["", "Town Centre House", "Hygge"]); side(LANE[1], LANE[2], WESTERN, ["Greggs"]); side(LANE[4], LANE[5], WESTERN, ["Natural Born Cobblers", "Watch Hospital"]);
   lid(NORTH, NORTHERN, NORTHERN + 0.5); lid(LINK, LINKED, LINKED + 0.6); lid(LANE, WESTERN, WESTERN + 0.6);
   { const f = wall(NORTH[3], NORTH[4], 0); box(m.card, f, -f.w / 2, NORTHERN - 0.2, f.w / 2, NORTHERN + 0.56, -0.2, 0.05, col.sign); }
   { const f = wall(LANE[5], LANE[0], 0); box(m.card, f, -f.w / 2, 33.3, f.w / 2, WESTERN + 0.66, -0.2, 0.03, col.white); }
@@ -272,7 +294,7 @@ function square(height: Height, signs: Signs, font: Font, solids: Poly[]) {
   };
   high(sw, on(sw, se, -213.9), 36.35, 40.4); high(on(sw, se, -213.9), se, 39.25, 40.6); high(on(nw, ne, -201.5), nw, 37.6, 38.9); high(ne, on(nw, ne, -201.5), 37.25, 38.9); high(nw, w0, 37.6, 38.9); high(w0, sw, 37.6, 38.9);
   // Home Bargains, on the east.
-  shops(wall(ne, se, 0), height, signs, { ceiling: 47.6 });
+  { const f = wall(ne, se, 0); shops(f, height, signs, { ceiling: 47.6 }, ["", "", ""]); place(signs, f, 0, 13, height(...se) + 5, 1.7, 0.05, "Home Bargains", col.red); }
   // The supermarket: a white band over glass, with its doors open in the middle.
   for (const [a, b, name] of [[on(nw, ne, -201.5), nw, true], [nw, w0, false], [w0, sw, false]] as [Pt, Pt, boolean][]) {
     const f = wall(b, a, 0), w = f.w / 2, z = Math.max(height(...a), height(...b)), low = Math.min(height(...a), height(...b)) - 0.6, r = oblong(-w, z + 0.2, w, z + 3);
