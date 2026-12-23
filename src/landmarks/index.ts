@@ -41,6 +41,7 @@ import { river } from "./river.ts";
 import { riverBridges } from "./riverbridges.ts";
 import { trinity } from "./trinity.ts";
 import { vaults } from "./vaults.ts";
+import { clayton } from "./clayton.ts";
 import { velocity } from "./velocity.ts";
 import { wharfChambers } from "./wharf.ts";
 import { viaduct } from "./viaduct.ts";
@@ -105,7 +106,7 @@ type Maker = (city: City, height: Height, roman: Font) => Landmark;
 const MORE: Record<string, Maker[]> = {
   c: [quarter, thornton, queens, central, (_, height) => trinity(height), varieties, viaduct],
   w: [gateway, citySquare, postOffice],
-  ssw: [velocity],
+  ssw: [velocity, clayton],
   sw: [river, platforms, vaults, southEntrance],
   nw: [townHall, library, gallery, civicHall, square, museum, cathedral],
   e: [minster, playhouse, quarryHouse, stPeters, ballet, busStation, soyo],
